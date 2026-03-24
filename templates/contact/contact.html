@@ -1,52 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Contact | modmixx{% endblock %}
 {% block meta_description %}
-Contact modmixx - Get in touch with our team. Ask questions, report issues, or provide feedback about our music community platform.
+    Contact modmixx - Get in touch with our team. Ask questions, report issues, or provide feedback about our music community platform.
 {% endblock %}
 {% load crispy_forms_tags %}
-
 {% block content %}
-<!-- Contact form main container (wider than auth forms) -->
-<div class="auth-container contact-container">
-  <h2 class="auth-title">Contact Us</h2>
-  
-  <!-- Show any non-field errors -->
-  {% if form.non_field_errors %}
-    <div class="alert alert-danger">
-      {{ form.non_field_errors }}
+    <!-- Contact form main container (wider than auth forms) -->
+    <div class="auth-container contact-container">
+        <h2 class="auth-title">Contact Us</h2>
+        <!-- Show any non-field errors -->
+        {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+        {% if form.errors %}<div class="alert alert-danger">{{ form.errors }}</div>{% endif %}
+        <!-- Contact form -->
+        <form method="post" class="auth-form" id="contact-form">
+            {% csrf_token %}
+            {{ form.media }} <!-- Include any media (like reCAPTCHA JS) -->
+            <!-- Render hidden fields (like reCAPTCHA token) -->
+            {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+            <!-- Name and email side by side on desktop -->
+            <div class="contact-row">
+                <div class="contact-col">{{ form.name|as_crispy_field }}</div>
+                <div class="contact-col">{{ form.email|as_crispy_field }}</div>
+            </div>
+            <!-- Subject and message fields -->
+            {{ form.subject|as_crispy_field }}
+            {{ form.message|as_crispy_field }}
+            <!-- Submit button -->
+            <button type="submit"
+                    class="auth-submit-btn"
+                    id="contact-submit-btn"
+                    data-default-text="Send">Send</button>
+        </form>
     </div>
-  {% endif %}
-
-  {% if form.errors %}
-  <div class="alert alert-danger">
-    {{ form.errors }}
-  </div>
-  {% endif %}
-  
-  <!-- Contact form -->
-  <form method="post" class="auth-form" id="contact-form">
-    {% csrf_token %}
-    {{ form.media }} <!-- Include any media (like reCAPTCHA JS) -->
-    <!-- Render hidden fields (like reCAPTCHA token) -->
-    {% for hidden in form.hidden_fields %}
-      {{ hidden }}
-    {% endfor %}
-    <!-- Name and email side by side on desktop -->
-    <div class="contact-row">
-      <div class="contact-col">
-        {{ form.name|as_crispy_field }}
-      </div>
-      <div class="contact-col">
-        {{ form.email|as_crispy_field }}
-      </div>
-    </div>
-    <!-- Subject and message fields -->
-    {{ form.subject|as_crispy_field }}
-    {{ form.message|as_crispy_field }}
-    <!-- Submit button -->
-    <button type="submit" class="auth-submit-btn" id="contact-submit-btn" data-default-text="Send">Send</button>
-  </form>
-</div>
+{% endblock %}
 {% block extra_js %}
     {% load static %}
     <script src="{% static 'js/contact.js' %}"></script>
