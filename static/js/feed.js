@@ -214,8 +214,6 @@ async function loadMore() {
     </button>
   `;
   container.appendChild(endMessage);
-} else {
-  console.log('Debug: Still has more tracks, hasNext =', hasNext);
 }
 
     // Clean up: stop watching for scroll when done
