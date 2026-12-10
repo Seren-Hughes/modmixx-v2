@@ -16,6 +16,30 @@ from tracks.services.moderation import scan_image_bytes
 
 from .models import CustomUser, Profile
 
+# Only actual payload shapes are rejected by the helpers below. Bare
+# words such as "script" or "data:" are ordinary text in a bio or
+# display name, so match dangerous tags, URIs and event-handler
+# attributes instead of substrings.
+_DANGEROUS_RE = re.compile(
+    r"<\s*(?:script|iframe|object|embed)\b"
+    r"|\b(?:javascript|vbscript)\s*:"
+    r"|\bdata\s*:\s*text/html\b"
+    r"|\bon\w+\s*=",
+    re.IGNORECASE,
+)
+
+
+def _find_dangerous_pattern(value):
+    """Return the payload-shaped match in value, or None if clear.
+
+    The match text is what gets reported back to the user, lowered
+    to match the shape the old substring list used in its messages.
+    """
+    match = _DANGEROUS_RE.search(value)
+    if match:
+        return match.group(0).strip().lower()
+    return None
+
 
 class CustomUserCreationForm(UserCreationForm):
     class Meta:
@@ -83,24 +107,12 @@ class ProfileForm(forms.ModelForm):
                     "HTML tags are not allowed in display name."
                 )
             # Check for dangerous patterns
-            dangerous_patterns = [
-                "javascript:",
-                "vbscript:",
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "onfocus=",
-                "data:",
-                "script",
-            ]
-            display_name_lower = display_name.lower()
-            for pattern in dangerous_patterns:
-                if pattern in display_name_lower:
-                    raise ValidationError(
-                        f"Display name contains potentially harmful content: "
-                        f"'{pattern}'."
-                    )
+            pattern = _find_dangerous_pattern(display_name)
+            if pattern:
+                raise ValidationError(
+                    f"Display name contains potentially harmful content: "
+                    f"'{pattern}'."
+                )
             # Perspective API moderation
             try:
                 toxicity = get_toxicity_score(display_name)
@@ -113,9 +125,14 @@ class ProfileForm(forms.ModelForm):
                 raise
             except Exception:
                 pass  # Allow if API fails
-            if len(display_name) > 100:
+            # The model field is the limit of record here; reading it
+            # keeps this check and its message from drifting to 100
+            # again while the field allows only 50.
+            max_length = Profile._meta.get_field("display_name").max_length
+            if len(display_name) > max_length:
                 raise ValidationError(
-                    "Display name too long. Maximum 100 characters."
+                    f"Display name too long. Maximum {max_length} "
+                    "characters."
                 )
         return display_name
 
@@ -127,24 +144,12 @@ class ProfileForm(forms.ModelForm):
             if re.search(r"<[^>]*>", bio):
                 raise ValidationError("HTML tags are not allowed in bio.")
             # Check for dangerous patterns
-            dangerous_patterns = [
-                "javascript:",
-                "vbscript:",
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "onfocus=",
-                "data:",
-                "script",
-            ]
-            bio_lower = bio.lower()
-            for pattern in dangerous_patterns:
-                if pattern in bio_lower:
-                    raise ValidationError(
-                        f"Bio contains potentially harmful content: "
-                        f"'{pattern}'."
-                    )
+            pattern = _find_dangerous_pattern(bio)
+            if pattern:
+                raise ValidationError(
+                    f"Bio contains potentially harmful content: "
+                    f"'{pattern}'."
+                )
             # Perspective API moderation
             try:
                 toxicity = get_toxicity_score(bio)
@@ -169,24 +174,12 @@ class ProfileForm(forms.ModelForm):
             if re.search(r"<[^>]*>", pronouns):
                 raise ValidationError("HTML tags are not allowed in pronouns.")
             # Check for dangerous patterns
-            dangerous_patterns = [
-                "javascript:",
-                "vbscript:",
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "onfocus=",
-                "data:",
-                "script",
-            ]
-            pronouns_lower = pronouns.lower()
-            for pattern in dangerous_patterns:
-                if pattern in pronouns_lower:
-                    raise ValidationError(
-                        f"Pronouns contain potentially harmful content: "
-                        f"'{pattern}'."
-                    )
+            pattern = _find_dangerous_pattern(pronouns)
+            if pattern:
+                raise ValidationError(
+                    f"Pronouns contain potentially harmful content: "
+                    f"'{pattern}'."
+                )
             # Perspective API moderation
             try:
                 toxicity = get_toxicity_score(pronouns)
@@ -216,25 +209,15 @@ class ProfileForm(forms.ModelForm):
         # Remove HTML tags
         if re.search(r"<[^>]*>", username):
             raise ValidationError("HTML tags are not allowed in username.")
-        # Check for dangerous patterns
-        dangerous_patterns = [
-            "javascript:",
-            "vbscript:",
-            "onclick=",
-            "onerror=",
-            "onload=",
-            "onmouseover:",
-            "onfocus=",
-            "data:",
-            "script",
-        ]
-        username_lower = username.lower()
-        for pattern in dangerous_patterns:
-            if pattern in username_lower:
-                raise ValidationError(
-                    f"Username contains potentially harmful content: "
-                    f"'{pattern}'."
-                )
+        # Check for dangerous patterns. The on* attribute pattern
+        # also covers onmouseover, which the old substring list
+        # spelled with a colon and so never actually matched.
+        pattern = _find_dangerous_pattern(username)
+        if pattern:
+            raise ValidationError(
+                f"Username contains potentially harmful content: "
+                f"'{pattern}'."
+            )
 
         try:
             toxicity = get_toxicity_score(username)
