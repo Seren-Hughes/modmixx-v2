@@ -123,6 +123,27 @@ All Python files validated using multiple tools to ensure comprehensive code qua
 - Applied consistent code formatting via Black
 - Enhanced docstrings throughout all applications
 
+### Automated Tests
+
+Django tests live in a `tests/` package inside each app, with one module per
+topic (for example `tracks/tests/test_feed_api.py`,
+`tracks/tests/test_audio_validation.py`) rather than a single `tests.py`
+per app, so separate topics can be worked on without clashing in one file.
+
+Run them locally with:
+
+```
+python manage.py test
+```
+
+`env.py` points `DATABASE_URL` at Postgres, so override it for a local
+sqlite run, for example in PowerShell:
+`$env:DATABASE_URL='sqlite:///db.sqlite3'` before running the command above.
+
+CI (`.github/workflows/tests.yml`) runs on every push and pull request: it
+sets up the Python version from `.python-version`, installs
+`requirements.txt`, then runs `python manage.py check` and
+`python manage.py test` with dummy env values, so no real secrets are needed.
 
 ## Lighthouse Performance Testing
 
