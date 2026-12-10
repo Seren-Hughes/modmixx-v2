@@ -355,8 +355,12 @@ SECURE_CSP = {
 }
 
 # Content Moderation Settings
-# Perspective API
-PERSPECTIVE_API_KEY = os.environ.get("PERSPECTIVE_API_KEY")
+# OpenAI Moderations API checks user-written text. With no key the
+# call fails and forms fail open, logged by exception type only.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+OPENAI_MODERATION_MODEL = os.environ.get(
+    "OPENAI_MODERATION_MODEL", "omni-moderation-latest"
+)
 
 
 # Rekognition config

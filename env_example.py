@@ -35,8 +35,10 @@ os.environ.setdefault(
     "your-google-oauth-client-secret",
 )
 
-# Google Perspective API (Content Moderation)
-os.environ.setdefault("PERSPECTIVE_API_KEY", "your-google-perspective-api-key")
+# OpenAI Moderations API (Content Moderation)
+os.environ.setdefault("OPENAI_API_KEY", "your-openai-api-key")
+# Optional; settings defaults this to omni-moderation-latest
+os.environ.setdefault("OPENAI_MODERATION_MODEL", "omni-moderation-latest")
 
 # AWS Rekognition Configuration
 # Default fallback in settings
