@@ -24,7 +24,13 @@ class TrackAdmin(admin.ModelAdmin):
 
     list_display = ["title", "user", "created_at", "moderation_status"]
     list_filter = ["moderation_status", "created_at"]
-    search_fields = ["title", "description", "user__username"]
+    # The user logs in by email; the username lives on their profile.
+    search_fields = [
+        "title",
+        "description",
+        "user__email",
+        "user__profile__username",
+    ]
     readonly_fields = ["moderation_labels", "moderated_at"]
     ordering = ["-created_at"]
     actions = ["rescan_moderation"]

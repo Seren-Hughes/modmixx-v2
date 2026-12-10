@@ -15,7 +15,9 @@ class CustomUserAdmin(UserAdmin):
     list_display = ("email", "is_staff", "is_active")
     list_filter = ("is_staff", "is_active")
     ordering = ("email",)
-    search_fields = ("email",)
+    # No user__ prefix here: this admin is on the user itself, and
+    # the username lives on their profile.
+    search_fields = ("email", "profile__username")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
         (
@@ -59,7 +61,7 @@ class ProfileAdmin(admin.ModelAdmin):
 
     list_display = ("user", "username", "display_name", "moderation_status")
     list_filter = ("moderation_status",)
-    search_fields = ("user__username", "username", "display_name")
+    search_fields = ("user__email", "username", "display_name")
     readonly_fields = ("moderation_labels", "moderated_at")
     actions = ["rescan_moderation"]
 
