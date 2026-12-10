@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Dummy values only, so the test run never needs real secrets.
+      # Everything else in settings.py is read with a None default
+      # and mocked out by the tests themselves. reCAPTCHA is the
+      # exception: django-recaptcha rejects a non-string key at
+      # import time. DEBUG stays on because settings.py ties
+      # SECURE_SSL_REDIRECT to it, and the redirect breaks the
+      # test client's http requests.
+      SECRET_KEY: ci-test-secret-key-not-a-real-secret
+      DATABASE_URL: sqlite:///db.sqlite3
+      DEBUG: "True"
+      RECAPTCHA_PUBLIC_KEY: ci-test-recaptcha-public-key
+      RECAPTCHA_PRIVATE_KEY: ci-test-recaptcha-private-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Django system check
+        run: python manage.py check
+      - name: Run tests
+        run: python manage.py test
