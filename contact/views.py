@@ -1,5 +1,5 @@
-from django.shortcuts import render
-from django.core.mail import send_mail
+from django.shortcuts import redirect, render
+from django.core.mail import EmailMessage, send_mail
 from django.conf import settings
 from .forms import ContactForm
 from .models import ContactMessage
@@ -21,7 +21,7 @@ def contact(request):
         - Sends notification email to site administrators
         - Saves message to ContactMessage model for tracking
         - Sends confirmation email to user
-        - Renders success page on completion
+        - Redirects to the success page on completion
 
     Email Flow:
         1. Admin notification with user's message content
@@ -32,7 +32,7 @@ def contact(request):
         request: HttpRequest object
 
     Returns:
-        HttpResponse: Rendered contact form or success page
+        HttpResponse: Rendered contact form, or redirect to success
 
     Security Features:
         - Honeypot field spam detection
@@ -43,16 +43,23 @@ def contact(request):
         form = ContactForm(request.POST)
         if form.is_valid():
             try:
-                # Send email to site admin
-                send_mail(
-                    subject=f"Contact Us: {form.cleaned_data['name']}",
-                    message=form.cleaned_data["message"],
-                    from_email=form.cleaned_data["email"],
-                    recipient_list=[
-                        settings.DEFAULT_FROM_EMAIL
-                    ],  # Site admin email
-                    fail_silently=False,
-                )
+                # Send as the site address: Gmail rejects mail claiming to
+                # be from the visitor. Reply-to carries the visitor instead.
+                # EmailMessage, not send_mail: only it takes reply_to.
+                EmailMessage(
+                    subject=(
+                        f"Contact us: {form.cleaned_data['subject']}"
+                    ),
+                    body=(
+                        f"Name: {form.cleaned_data['name']}\n"
+                        f"Email: {form.cleaned_data['email']}\n"
+                        f"Subject: {form.cleaned_data['subject']}\n\n"
+                        f"{form.cleaned_data['message']}"
+                    ),
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[settings.DEFAULT_FROM_EMAIL],
+                    reply_to=[form.cleaned_data["email"]],
+                ).send(fail_silently=False)
             except Exception:
                 form.add_error(
                     None,
@@ -67,17 +74,18 @@ def contact(request):
                     subject=form.cleaned_data["subject"],
                     message=form.cleaned_data["message"],
                 )
-                # Send confirmation email to user
+                # Send confirmation email to user, from the site address
                 send_mail(
                     subject="We've received your message",
                     message="Thank you for contacting modmixx! "
                     "The team will get back to you soon.",
-                    from_email="modmixx <modmixx.platform@gmail.com>",
+                    from_email=settings.DEFAULT_FROM_EMAIL,
                     recipient_list=[form.cleaned_data["email"]],
                     fail_silently=True,
                 )
-                # Confirmation
-                return render(request, "contact/contact_success.html")
+                # Redirect so a refresh of the success page does not
+                # resubmit the form.
+                return redirect("contact_success")
     else:
         form = ContactForm()
     return render(request, "contact/contact.html", {"form": form})
