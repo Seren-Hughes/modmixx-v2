@@ -20,6 +20,137 @@ from .services.moderation import scan_image_bytes
 
 logger = logging.getLogger(__name__)
 
+# Mutagen reports the format it found by class (MP3, WAVE, ...), not
+# by the name the browser sent. Map each class to a family so a WAV
+# renamed to .mp3 can be caught instead of stored under a false name.
+_AUDIO_FORMAT_FAMILIES = {
+    "MP3": "mp3",
+    "WAVE": "wav",
+    "FLAC": "flac",
+    "OggVorbis": "ogg",
+    "OggOpus": "ogg",
+    "OggFLAC": "ogg",
+    "OggSpeex": "ogg",
+    "MP4": "mp4",
+    "AAC": "aac",
+    # Formats Mutagen can read but uploads may not use. Naming them
+    # here puts renamed files on the mismatch path below.
+    "AIFF": "aiff",
+    "ASF": "asf",
+    "APEv2File": "ape",
+    "ID3FileType": "id3",
+    "OggTheora": "oggtheora",
+    "TrueAudio": "trueaudio",
+    "WavPack": "wavpack",
+    "Musepack": "musepack",
+    "MonkeysAudio": "monkeysaudio",
+    "OptimFROG": "optimfrog",
+    "AC3": "ac3",
+    "SMF": "smf",
+    "TAK": "tak",
+    "DSF": "dsf",
+    "DSDIFF": "dsdiff",
+}
+
+# Which parsed families each allowed extension may contain. An .aac
+# upload may be a raw AAC stream or an MP4 container, so both count.
+_EXTENSION_FAMILIES = {
+    "mp3": {"mp3"},
+    "wav": {"wav"},
+    "flac": {"flac"},
+    "ogg": {"ogg"},
+    "m4a": {"mp4"},
+    "aac": {"aac", "mp4"},
+}
+
+_MODULE_FAMILIES = {
+    "mp3": "mp3",
+    "wave": "wav",
+    "flac": "flac",
+    "oggvorbis": "ogg",
+    "oggopus": "ogg",
+    "oggflac": "ogg",
+    "mp4": "mp4",
+    "aac": "aac",
+}
+
+_MIME_FAMILIES = {
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/wav": "wav",
+    "audio/wave": "wav",
+    "audio/x-wav": "wav",
+    "audio/flac": "flac",
+    "audio/ogg": "ogg",
+    "audio/mp4": "mp4",
+    "audio/x-m4a": "mp4",
+    "audio/aac": "aac",
+}
+
+
+def _audio_family(audio_info):
+    """Return the family of a Mutagen result, or None if unknown."""
+    class_name = type(audio_info).__name__
+    # EasyMP3 and friends wrap the plain classes under an Easy name.
+    if class_name.startswith("Easy"):
+        class_name = class_name[4:]
+    if class_name in _AUDIO_FORMAT_FAMILIES:
+        return _AUDIO_FORMAT_FAMILIES[class_name]
+    # Other Ogg containers (OggOpus above handled first) are still Ogg.
+    if class_name.startswith("Ogg"):
+        return "ogg"
+    lowered = class_name.lower()
+    for token, family in (
+        ("mp3", "mp3"),
+        ("wave", "wav"),
+        ("flac", "flac"),
+        ("ogg", "ogg"),
+        ("mp4", "mp4"),
+        ("aac", "aac"),
+    ):
+        if token in lowered:
+            return family
+    module = type(audio_info).__module__.rsplit(".", 1)[-1]
+    if module in _MODULE_FAMILIES:
+        return _MODULE_FAMILIES[module]
+    mime = getattr(audio_info, "mime", None)
+    if isinstance(mime, (list, tuple)):
+        for entry in mime:
+            if isinstance(entry, str) and entry in _MIME_FAMILIES:
+                return _MIME_FAMILIES[entry]
+    return None
+
+
+def _parse_audio(audio_file):
+    """Parse an upload with Mutagen, always rewinding it afterwards.
+
+    Returns None when the bytes do not parse as audio. Mutagen leaves
+    the pointer wherever parsing stopped, and storage reads the file
+    from the start later, so rewind even when parsing fails.
+    """
+    try:
+        audio_file.seek(0)
+        return MutagenFile(audio_file)
+    except Exception:
+        return None
+    finally:
+        try:
+            audio_file.seek(0)
+        except Exception:
+            pass
+
+
+def _audio_duration(audio_info):
+    """Length in whole seconds, or None when the stream has none.
+
+    A valid stream can still report no length, so duration stays
+    optional metadata rather than part of whether the file is audio.
+    """
+    try:
+        return int(audio_info.info.length)
+    except Exception:
+        return None
+
 
 class TrackUploadForm(forms.ModelForm):
     """
@@ -154,6 +285,9 @@ class TrackUploadForm(forms.ModelForm):
             - https://cwe.mitre.org/data/definitions/22.html
         """
         audio_file = self.cleaned_data.get("audio_file")
+        # save() reuses the parse from here instead of reading twice.
+        self._audio_parsed = False
+        self._audio_duration = None
 
         # Check if this is an edit and the audio hasn't changed
         if self.instance and self.instance.pk:
@@ -188,6 +322,35 @@ class TrackUploadForm(forms.ModelForm):
                         f"Invalid audio file type: {audio_file.content_type}. "
                         "Please upload MP3, WAV, FLAC, M4A, AAC, or OGG files."
                     )
+
+            # The content type above is only what the browser claimed,
+            # so parse the bytes themselves. This runs in clean, before
+            # anything is saved, so a text file renamed to .mp3 is
+            # rejected here instead of reaching storage.
+            extension = ""
+            if hasattr(audio_file, "name") and audio_file.name:
+                extension = os.path.splitext(audio_file.name)[1]
+                extension = extension.lstrip(".").lower()
+            audio_info = _parse_audio(audio_file)
+            # Mutagen results can be falsy when they hold no tags, so
+            # check against None rather than truthiness.
+            family = (
+                _audio_family(audio_info) if audio_info is not None else None
+            )
+            allowed_families = _EXTENSION_FAMILIES.get(extension)
+            if (
+                audio_info is None
+                or family is None
+                or allowed_families is None
+                or family not in allowed_families
+            ):
+                raise forms.ValidationError(
+                    "Uploaded file is not a valid audio file. "
+                    "Please upload a valid MP3, WAV, FLAC, M4A, "
+                    "AAC, or OGG file."
+                )
+            self._audio_parsed = True
+            self._audio_duration = _audio_duration(audio_info)
 
             # Filename sanitization following OWASP recommendations
             # Prevents path traversal and filesystem attacks
@@ -515,35 +678,23 @@ class TrackUploadForm(forms.ModelForm):
         """
         track = super().save(commit=False)
 
-        # Detect audio duration if audio file is present
+        # Duration comes from the parse clean_audio_file already did,
+        # so a valid upload is not read a second time just for this.
         if self.cleaned_data.get("audio_file"):
-            try:
-                audio_file = self.cleaned_data["audio_file"]
-                # Reset file pointer
-                audio_file.seek(0)
-
-                # Create temporary file for mutagen
-                import tempfile
-
-                with tempfile.NamedTemporaryFile() as temp_file:
-                    for chunk in audio_file.chunks():
-                        temp_file.write(chunk)
-                    temp_file.flush()
-
-                    # Get duration using mutagen
-                    audio_info = MutagenFile(temp_file.name)
-                    if (
-                        audio_info
-                        and hasattr(audio_info, "info")
-                        and hasattr(audio_info.info, "length")
-                    ):
-                        track.duration = int(audio_info.info.length)
-
-                    # Reset file pointer for storage
-                    audio_file.seek(0)
-            except Exception:
-                # Fail silently - duration is optional
-                track.duration = None
+            if getattr(self, "_audio_parsed", False):
+                track.duration = self._audio_duration
+            else:
+                # save() reached without that parse (an edit keeping its
+                # existing file, say). Parse here for duration only;
+                # clean is still the gate that rejects bad audio.
+                audio_info = _parse_audio(self.cleaned_data["audio_file"])
+                # Untagged Mutagen results are falsy, so a truthiness
+                # check here would drop real durations (WAV included).
+                track.duration = (
+                    _audio_duration(audio_info)
+                    if audio_info is not None
+                    else None
+                )
 
         # Only a new image gets a fresh moderation result. A title-only
         # edit must not change the status of the image already on file.
