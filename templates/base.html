@@ -62,6 +62,11 @@
                                {% if request.resolver_match.url_name == 'track_feed' or request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
                                 Discover
                             </a>
+                            <a class="nav-link"
+                               href="{% url 'challenges:current_challenge' %}"
+                               {% if request.resolver_match.namespace == 'challenges' %}aria-current="page"{% endif %}>
+                                Challenges
+                            </a>
                             <a class="nav-link" href="/?share=1">Share Track</a>
                             <a class="nav-link" href="{% url 'core:about' %}#community-guidelines">Community Guidelines</a>
                             {% if user.is_authenticated and user.profile.username %}

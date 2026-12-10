@@ -1,0 +1,60 @@
+{% if challenge %}
+    <div class="container mt-4">
+        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+            <h1 class="mb-0">{{ challenge.title }}</h1>
+            {% if challenge_status == "Active" %}
+                <span class="badge bg-success">{{ challenge_status }}</span>
+            {% elif challenge_status == "Upcoming" %}
+                <span class="badge bg-primary">{{ challenge_status }}</span>
+            {% else %}
+                <span class="badge bg-secondary">{{ challenge_status }}</span>
+            {% endif %}
+        </div>
+        <p class="text-muted mb-4">
+            {{ challenge.start_date|date:"j F Y" }} to {{ challenge.end_date|date:"j F Y" }}
+        </p>
+        <div class="mb-4">
+            <h2 class="h5">About this challenge</h2>
+            <p>{{ challenge.description|linebreaksbr }}</p>
+        </div>
+        <div class="mb-4">
+            <h2 class="h5">Rules</h2>
+            <p>{{ challenge.rules|linebreaksbr }}</p>
+        </div>
+        {% if is_active %}
+            <p class="mb-4">
+                <a href="/?share=1" class="btn btn-primary btn-lg">Submit a track</a>
+            </p>
+        {% endif %}
+        <section aria-labelledby="submissions-heading">
+            <h2 id="submissions-heading" class="h5 mb-3">Submissions</h2>
+            {% if submissions %}
+                <ul class="list-group mb-4">
+                    {% for submission in submissions %}
+                        <li class="list-group-item">
+                            <a href="{% url 'track_detail' submission.slug %}">{{ submission.title }}</a>
+                            <span class="text-muted">
+                                by {{ submission.user.profile.display_name|default:submission.user.profile.username }}
+                                &middot; {{ submission.created_at|date:"j F Y" }}
+                            </span>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted mb-4">No submissions yet.</p>
+            {% endif %}
+        </section>
+    </div>
+{% else %}
+    <div class="container mt-4">
+        <h1 class="mb-3">Monthly Challenge</h1>
+        <p class="lead">No active challenge right now.</p>
+        {% if next_challenge %}
+            <p>
+                Next challenge:
+                <a href="{% url 'challenges:challenge_detail' next_challenge.pk %}">{{ next_challenge.title }}</a>
+                &middot; {{ next_challenge.start_date|date:"j F Y" }} to {{ next_challenge.end_date|date:"j F Y" }}
+            </p>
+        {% endif %}
+    </div>
+{% endif %}
