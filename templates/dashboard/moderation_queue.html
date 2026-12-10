@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Moderation queue | modmixx{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="dashboard">
+        <header class="dashboard-header">
+            <h1 class="dashboard-title">Moderation queue</h1>
+            <p class="lead text-muted">Pending uploads waiting for a decision.</p>
+            <p>
+                <a href="{% url 'dashboard:overview' %}">Back to dashboard overview</a>
+                &middot;
+                <a href="{% url 'admin:index' %}">Open Django admin</a>
+            </p>
+        </header>
+        {% comment %}
+            This page is staff-only, so pending images are shown here
+            on purpose using the image URL directly. The
+            approved_images template tags would hide them: they only
+            show approved images to everyone and pending images to
+            their owner, which would leave staff reviewing blind.
+        {% endcomment %}
+        <section aria-labelledby="pending-tracks-heading" class="mb-4">
+            <h2 id="pending-tracks-heading" class="dashboard-section-title">Pending tracks ({{ pending_tracks|length }})</h2>
+            {% if pending_tracks %}
+                <div class="row">
+                    {% for track in pending_tracks %}
+                        <div class="col-12 col-md-6 col-lg-4 mb-3">
+                            <div class="dashboard-card">
+                                {% if track.track_image %}
+                                    <img class="moderation-image" src="{{ track.track_image.url }}" alt="Image for {{ track.title }}">
+                                {% else %}
+                                    <p class="text-muted">No image</p>
+                                {% endif %}
+                                <h3 class="dashboard-card-title">
+                                    <a href="{% url 'track_detail' track.slug %}">{{ track.title }}</a>
+                                </h3>
+                                <div class="dashboard-meta">
+                                    by {{ track.user.profile.display_name|default:track.user.profile.username|default:track.user.email }}
+                                    &middot; {{ track.created_at|date:"j M Y" }}
+                                </div>
+                                {% if track.moderation_labels %}
+                                    <p class="moderation-labels">
+                                        Labels:
+                                        {% for label in track.moderation_labels %}{{ label.Name|default:label }}{% if label.Confidence %} ({{ label.Confidence|floatformat:1 }}%){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                    </p>
+                                {% endif %}
+                                <div class="moderation-actions">
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'track' track.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="approve">
+                                        <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                                    </form>
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'track' track.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="reject">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Reject</button>
+                                    </form>
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'track' track.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="rescan">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">Rescan</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted">No tracks waiting for moderation.</p>
+            {% endif %}
+        </section>
+        <section aria-labelledby="pending-profiles-heading" class="mb-4">
+            <h2 id="pending-profiles-heading" class="dashboard-section-title">Pending profile pictures ({{ pending_profiles|length }})</h2>
+            {% if pending_profiles %}
+                <div class="row">
+                    {% for profile in pending_profiles %}
+                        <div class="col-12 col-md-6 col-lg-4 mb-3">
+                            <div class="dashboard-card">
+                                {% if profile.profile_picture %}
+                                    <img class="moderation-image" src="{{ profile.profile_picture.url }}" alt="Profile picture for {{ profile.display_name|default:profile.username|default:profile.user.email }}">
+                                {% else %}
+                                    <p class="text-muted">No image</p>
+                                {% endif %}
+                                <h3 class="dashboard-card-title">{{ profile.display_name|default:profile.username|default:profile.user.email }}</h3>
+                                <div class="dashboard-meta">
+                                    {{ profile.user.email }}
+                                    {% if profile.username %}&middot; @{{ profile.username }}{% endif %}
+                                </div>
+                                {% if profile.moderation_labels %}
+                                    <p class="moderation-labels">
+                                        Labels:
+                                        {% for label in profile.moderation_labels %}{{ label.Name|default:label }}{% if label.Confidence %} ({{ label.Confidence|floatformat:1 }}%){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}
+                                    </p>
+                                {% endif %}
+                                <div class="moderation-actions">
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'profile' profile.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="approve">
+                                        <button type="submit" class="btn btn-success btn-sm">Approve</button>
+                                    </form>
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'profile' profile.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="reject">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Reject</button>
+                                    </form>
+                                    <form method="post" action="{% url 'dashboard:moderation_action' 'profile' profile.pk %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="rescan">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm">Rescan</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted">No profile pictures waiting for moderation.</p>
+            {% endif %}
+        </section>
+    </div>
+{% endblock %}
