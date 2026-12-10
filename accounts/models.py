@@ -123,10 +123,13 @@ class Profile(models.Model):
         on_delete=models.CASCADE,
         related_name="profile",
     )
+    # Blank is off so forms require a username for the profile URL.
+    # Null stays on because signup creates a profile row before the
+    # user has picked a username, so existing blank rows keep working
+    # until setup or edit makes the user choose one.
     username = models.SlugField(
         max_length=30,
         unique=True,
-        blank=True,
         null=True,
         help_text="Your unique profile URL (no spaces, letters/numbers only)",
     )

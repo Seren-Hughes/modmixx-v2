@@ -59,11 +59,19 @@ class ProfileForm(forms.ModelForm):
                 "underscores only)"
             )
 
-        # Set error message for both cases
-        self.fields["username"].error_messages = {
-            "invalid": "Username can only contain letters, numbers, hyphens,"
-            " and underscores"
-        }
+        # A profile URL needs a username, so a blank save is rejected
+        # instead of leaving a profile with nowhere to redirect to.
+        # Update (rather than replace) the messages so the length and
+        # slug checks keep their own errors too.
+        self.fields["username"].required = True
+        self.fields["username"].error_messages.update(
+            {
+                "invalid": "Username can only contain letters, numbers,"
+                " hyphens, and underscores",
+                "required": "Username is required. Pick one for your"
+                " profile URL.",
+            }
+        )
 
     def clean_display_name(self):
         display_name = self.cleaned_data.get("display_name")
@@ -198,7 +206,11 @@ class ProfileForm(forms.ModelForm):
         return pronouns
 
     def clean_username(self):
-        username = self.cleaned_data["username"]
+        username = self.cleaned_data.get("username")
+        # The required check normally catches blanks first. Guard here
+        # too so an empty value can never slip through as a profile URL.
+        if not username:
+            raise ValidationError("Username is required.")
         if " " in username:
             raise ValidationError("Username cannot contain spaces")
         # Remove HTML tags
