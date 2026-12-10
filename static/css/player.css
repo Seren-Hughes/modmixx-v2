@@ -69,7 +69,8 @@
 }
 
 .audio-player__mute,
-.audio-player__rate {
+.audio-player__rate,
+.audio-player__spectrogram-toggle {
     flex: 0 0 auto;
     min-width: 40px;
     min-height: 40px;
@@ -82,8 +83,23 @@
 }
 
 .audio-player__mute:hover,
-.audio-player__rate:hover {
+.audio-player__rate:hover,
+.audio-player__spectrogram-toggle:hover {
     background: var(--color-accent-3);
+}
+
+/* Pressed state for the spectrogram toggle (aria-pressed is set by
+   player.js); the visible label stays reachable on small screens,
+   where the controls wrap (see the narrow-screen block below). */
+.audio-player__spectrogram-toggle[aria-pressed="true"] {
+    background: var(--color-primary-pink);
+    border-color: transparent;
+    color: #fff;
+}
+
+.audio-player__spectrogram-label {
+    font-size: 0.9em;
+    margin-left: var(--spacing-xs);
 }
 
 .audio-player__rate {
@@ -121,6 +137,7 @@
 .audio-player__toggle:focus-visible,
 .audio-player__mute:focus-visible,
 .audio-player__rate:focus-visible,
+.audio-player__spectrogram-toggle:focus-visible,
 .audio-player__seek:focus-visible,
 .audio-player__volume:focus-visible {
     outline: 3px solid var(--color-primary-blue);
@@ -168,6 +185,29 @@
     }
 }
 
+/* Spectrogram strip, drawn by player.js from an AnalyserNode during
+   playback. Hidden until its toggle is pressed; the dark background
+   matches the low end of its colour map, so an enabled-but-paused
+   spectrogram still reads as an empty strip rather than a flash of
+   unpainted canvas. No animation of its own: the scrolling content
+   is the spectrogram itself. */
+.audio-player__spectrogram {
+    height: 120px;
+    margin-bottom: var(--spacing-xs);
+    background: #0b0618;
+    border-radius: var(--border-radius-md);
+}
+
+.audio-player__spectrogram[hidden] {
+    display: none;
+}
+
+.audio-player__spectrogram-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
 .audio-player__error {
     flex-basis: 100%;
     margin: var(--spacing-xs) 0 0;
@@ -183,6 +223,13 @@
         flex-basis: 100%;
     }
 
+    /* Shorter spectrogram on small screens: it stays full-width and
+       its toggle wraps with the other controls, so the view is
+       reachable without pushing the seek slider off the card. */
+    .audio-player__spectrogram {
+        height: 80px;
+    }
+
     .audio-player__volume {
         flex-basis: 64px;
     }
@@ -195,7 +242,8 @@
 @media (prefers-reduced-motion: reduce) {
     .audio-player__toggle,
     .audio-player__mute,
-    .audio-player__rate {
+    .audio-player__rate,
+    .audio-player__spectrogram-toggle {
         transition: none;
     }
 

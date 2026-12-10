@@ -137,6 +137,9 @@ function buildCard(t) {
                 <div class="audio-player__waveform" data-player-waveform hidden>
                   <canvas class="audio-player__waveform-canvas" data-player-waveform-canvas aria-hidden="true"></canvas>
                 </div>
+                <div class="audio-player__spectrogram" id="spectrogram-${t.slug}" data-player-spectrogram hidden>
+                  <canvas class="audio-player__spectrogram-canvas" data-player-spectrogram-canvas aria-hidden="true"></canvas>
+                </div>
                 <div class="audio-player__controls">
                   <button type="button" class="audio-player__toggle" data-player-toggle
                           aria-label="Play ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}" aria-pressed="false">
@@ -156,6 +159,12 @@ function buildCard(t) {
                          aria-label="Volume for ${escapeHtml(t.title)}">
                   <button type="button" class="audio-player__rate" data-player-rate
                           aria-label="Playback speed for ${escapeHtml(t.title)}, currently 1x">1x</button>
+                  <button type="button" class="audio-player__spectrogram-toggle" data-player-spectrogram-toggle
+                          aria-label="Show spectrogram for ${escapeHtml(t.title)}" aria-pressed="false"
+                          aria-controls="spectrogram-${t.slug}">
+                    <span aria-hidden="true"><i class="fa fa-wave-square"></i></span>
+                    <span class="audio-player__spectrogram-label">Spectrogram</span>
+                  </button>
                   <span class="visually-hidden" data-player-announcer aria-live="polite" aria-atomic="true"></span>
                 </div>
                 <p class="audio-player__error" data-player-error role="alert" hidden></p>
