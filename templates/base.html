@@ -57,7 +57,7 @@
                         {% if user.is_authenticated %}
                             <a class="nav-link"
                                href="/"
-                               {% if request.resolver_match.url_name == 'track_feed' %}aria-current="page"{% endif %}>
+                               {% if request.resolver_match.url_name == 'track_feed' or request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>
                                 Discover
                             </a>
                             <a class="nav-link" href="/?share=1">Share Track</a>
@@ -135,14 +135,14 @@
                                target="_blank"
                                rel="noopener noreferrer"
                                class="social-link me-3"
-                               aria-label="Follow modmixx on Instagram">
+                               aria-label="Instagram">
                                 <i class="fab fa-instagram fa-lg"></i>
                             </a>
                             <a href="https://youtube.com/"
                                target="_blank"
                                rel="noopener noreferrer"
                                class="social-link"
-                               aria-label="Subscribe to modmixx on YouTube">
+                               aria-label="YouTube">
                                 <i class="fab fa-youtube fa-lg"></i>
                             </a>
                         </div>
