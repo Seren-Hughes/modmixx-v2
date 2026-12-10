@@ -13,6 +13,11 @@ urlpatterns = [
     path(
         "api/<slug:slug>/audio/", views.track_audio_api, name="track_audio_api"
     ),
+    path(
+        "api/<slug:slug>/audio-stream/",
+        views.track_audio_stream,
+        name="track_audio_stream",
+    ),
     # Slug patterns - must come last
     path("<slug:slug>/edit/", views.track_edit, name="track_edit"),
     path("<slug:slug>/delete/", views.track_delete, name="track_delete"),
