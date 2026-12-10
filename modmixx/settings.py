@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     "crispy_bootstrap5",  # For Bootstrap 5 styling with crispy forms
     "comments",  # App for managing comments
     "contact",  # App for managing contact forms
+    "challenges",  # App for monthly challenges
     "storages",  # For AWS S3 storage
     "django_recaptcha",  # For reCAPTCHA integration in forms
 ]
