@@ -3,6 +3,10 @@ import re
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import (
+    InMemoryUploadedFile,
+    TemporaryUploadedFile,
+)
 from django.core.validators import FileExtensionValidator
 from django.utils import timezone
 from mutagen import File as MutagenFile
@@ -230,6 +234,7 @@ class TrackUploadForm(forms.ModelForm):
         self._moderation_failed = False
         self._moderation_allowed = True
         self._moderation_labels = []
+        self._has_new_image = False
 
         # Check if this is an edit and the image hasn't changed
         if self.instance and self.instance.pk:
@@ -237,12 +242,19 @@ class TrackUploadForm(forms.ModelForm):
                 # No image uploaded, return existing
                 return self.instance.track_image
             elif hasattr(track_image, "name") and self.instance.track_image:
-                # Check if it's the same file (same name = no new upload)
+                # Same name only means unchanged for the existing file.
+                # A real upload with that name still needs scanning.
+                is_upload = isinstance(
+                    track_image,
+                    (InMemoryUploadedFile, TemporaryUploadedFile),
+                )
                 if track_image.name == self.instance.track_image.name:
-                    return self.instance.track_image
+                    if not is_upload:
+                        return self.instance.track_image
 
         # Only validate if a new image was uploaded
         if track_image and hasattr(track_image, "file"):
+            self._has_new_image = True
             # Image size validation - prevent resource exhaustion
             if track_image.size > 10 * 1024 * 1024:  # 10MB limit
                 raise forms.ValidationError("Image too large (max 10MB)")
@@ -524,19 +536,23 @@ class TrackUploadForm(forms.ModelForm):
                 # Fail silently - duration is optional
                 track.duration = None
 
-        # Set moderation status based on image scan (if image was uploaded)
-        if getattr(self, "_moderation_failed", False):
-            track.moderation_status = "PENDING"
-            track.moderation_labels = None
-        else:
-            track.moderation_status = (
-                "APPROVED"
-                if getattr(self, "_moderation_allowed", True)
-                else "REJECTED"
-            )
-            track.moderation_labels = getattr(self, "_moderation_labels", [])
+        # Only a new image gets a fresh moderation result. A title-only
+        # edit must not change the status of the image already on file.
+        if getattr(self, "_has_new_image", False):
+            if getattr(self, "_moderation_failed", False):
+                track.moderation_status = "PENDING"
+                track.moderation_labels = None
+            else:
+                track.moderation_status = (
+                    "APPROVED"
+                    if getattr(self, "_moderation_allowed", True)
+                    else "REJECTED"
+                )
+                track.moderation_labels = getattr(
+                    self, "_moderation_labels", []
+                )
 
-        track.moderated_at = timezone.now()
+            track.moderated_at = timezone.now()
         if commit:
             track.save()
         return track
