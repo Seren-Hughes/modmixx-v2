@@ -47,37 +47,133 @@ class PerspectiveFailureLoggingTests(SimpleTestCase):
         self.assertNotIn("fake-perspective-key", output)
 
 
-# Rekognition gets bounded timeouts too, and a failed scan still fails open.
+# Image moderation gets bounded timeouts too, and a failed scan
+# still fails open. The OpenAI client is mocked so no real API call
+# is made.
 @override_settings(
-    REKOGNITION_ACCESS_KEY="fake-rekognition-key",
-    REKOGNITION_SECRET="fake-rekognition-secret",
+    OPENAI_API_KEY="fake-openai-key",
+    OPENAI_MODERATION_MODEL="omni-moderation-latest",
+    IMAGE_MODERATION_ENABLED=True,
 )
-class RekognitionFailureTests(SimpleTestCase):
+class OpenAIImageModerationTests(SimpleTestCase):
+    def _scan(self, scores, image_bytes=b"\xff\xd8\xff\xe0fake-jpeg"):
+        from ..services.moderation import scan_image_bytes
+
+        result = mock.MagicMock()
+        result.results[0].category_scores = scores
+        with mock.patch("tracks.services.moderation.OpenAI") as client:
+            client.return_value.moderations.create.return_value = result
+            outcome = scan_image_bytes(image_bytes)
+        return outcome, client
+
+    def test_blocked_at_each_tier_threshold(self):
+        cases = [
+            ("illicit", 0.99),
+            ("illicit/violent", 0.99),
+            ("sexual", 0.85),
+            ("sexual/minors", 0.85),
+            ("violence", 0.85),
+            ("violence/graphic", 0.85),
+            ("hate", 0.85),
+            ("hate/threatening", 0.85),
+            ("harassment", 0.80),
+            ("harassment/threatening", 0.80),
+            ("self-harm", 0.80),
+            ("self-harm/intent", 0.80),
+            ("self-harm/instructions", 0.80),
+        ]
+        for category, score in cases:
+            with self.subTest(category=category):
+                (allowed, _labels, failed), _client = self._scan(
+                    {category: score}
+                )
+                self.assertFalse(allowed)
+                self.assertFalse(failed)
+
+    def test_allowed_below_thresholds(self):
+        scores = {
+            "illicit": 0.98,
+            "sexual": 0.84,
+            "violence": 0.84,
+            "hate": 0.84,
+            "harassment": 0.79,
+            "self-harm": 0.79,
+        }
+        (allowed, _labels, failed), _client = self._scan(scores)
+
+        self.assertTrue(allowed)
+        self.assertFalse(failed)
+
+    def test_labels_keep_name_confidence_shape(self):
+        (_allowed, labels, _failed), _client = self._scan(
+            {"sexual": 0.5, "harassment": 0.25}
+        )
+
+        self.assertEqual(
+            labels,
+            [
+                {"Name": "sexual", "Confidence": 50.0},
+                {"Name": "harassment", "Confidence": 25.0},
+            ],
+        )
+
+    def test_client_created_with_timeout_and_no_retries(self):
+        _outcome, client = self._scan({"sexual": 0.1})
+
+        # Bounded timeouts and no retries, so calls cannot hang.
+        self.assertEqual(client.call_args.kwargs["timeout"], 5)
+        self.assertEqual(client.call_args.kwargs["max_retries"], 0)
+        self.assertEqual(
+            client.call_args.kwargs["api_key"], "fake-openai-key"
+        )
+
+    def test_data_uri_uses_sniffed_mime_type(self):
+        png = b"\x89PNG\r\n\x1a\nfake-png"
+        _outcome, client = self._scan({"sexual": 0.1}, png)
+
+        create_kwargs = (
+            client.return_value.moderations.create.call_args.kwargs
+        )
+        self.assertEqual(
+            create_kwargs["model"], "omni-moderation-latest"
+        )
+        image_input = create_kwargs["input"][0]
+        self.assertEqual(image_input["type"], "image_url")
+        self.assertTrue(
+            image_input["image_url"]["url"].startswith(
+                "data:image/png;base64,"
+            )
+        )
+
+    def test_disabled_skips_api_call(self):
+        from ..services.moderation import scan_image_bytes
+
+        with override_settings(IMAGE_MODERATION_ENABLED=False):
+            with mock.patch(
+                "tracks.services.moderation.OpenAI"
+            ) as client:
+                result = scan_image_bytes(b"\xff\xd8\xff\xe0fake-jpeg")
+
+        self.assertEqual(result, (True, [], False))
+        client.assert_not_called()
+
     def test_failed_scan_fails_open_without_logging_key(self):
         from ..services.moderation import scan_image_bytes
 
-        client = mock.Mock()
-        client.detect_moderation_labels.side_effect = RuntimeError(
-            "scan failed for fake-rekognition-key"
+        error = RuntimeError(
+            "scan failed for fake-openai-key data:image/jpeg;base64,x"
         )
         stdout = StringIO()
-        with mock.patch(
-            "tracks.services.moderation.boto3.client",
-            return_value=client,
-        ) as boto_client:
+        with mock.patch("tracks.services.moderation.OpenAI") as client:
+            client.return_value.moderations.create.side_effect = error
             with contextlib.redirect_stdout(stdout):
                 with self.assertLogs(
                     "tracks.services.moderation", level="WARNING"
                 ) as logs:
-                    result = scan_image_bytes(b"image bytes")
+                    result = scan_image_bytes(b"\xff\xd8\xff\xe0fake-jpeg")
 
         self.assertEqual(result, (True, [], True))
         output = "\n".join(logs.output)
         self.assertIn("RuntimeError", output)
-        self.assertNotIn("fake-rekognition-key", output)
-        self.assertNotIn("fake-rekognition-key", stdout.getvalue())
-
-        # The client is created with timeouts, so calls cannot hang.
-        config = boto_client.call_args.kwargs["config"]
-        self.assertEqual(config.connect_timeout, 3)
-        self.assertEqual(config.read_timeout, 5)
+        self.assertNotIn("fake-openai-key", output)
+        self.assertNotIn("fake-openai-key", stdout.getvalue())
