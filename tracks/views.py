@@ -1,8 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db.models import Count, Prefetch, Q
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.timesince import timesince
@@ -549,3 +550,48 @@ def track_audio_api(request, slug):
             },
         }
     )
+
+
+# Same-origin audio for client-side decoding (the waveform in player.js).
+# The stored file lives on S3, which sends no CORS headers, so a browser
+# fetch() of the media URL fails before decodeAudioData ever runs -- the
+# <audio> element plays it fine, but Web Audio analysis needs the bytes
+# served from our own origin. This endpoint re-serves the track's own
+# file through members-only Django; it never takes a path from the
+# client, so storage credentials and other files stay unreachable here.
+# Access mirrors the feed's rule with the owner's preview exception
+# (as on the track page): non-owners only reach APPROVED tracks, while
+# the owner can stream their own track at any moderation status.
+@login_required
+@require_GET
+def track_audio_stream(request, slug):
+    """Stream a track's audio file from the default storage.
+
+    Args:
+        request: HTTP request object (logged-in member)
+        slug: Track slug identifier
+
+    Returns:
+        FileResponse streaming the stored audio inline, or 404 when the
+        track does not exist, is not approved for this viewer, or has
+        no stored file.
+    """
+    track = get_object_or_404(
+        Track.objects.filter(
+            Q(moderation_status="APPROVED") | Q(user=request.user)
+        ),
+        slug=slug,
+    )
+    if not track.audio_file:
+        raise Http404("Track not found")
+    try:
+        audio = default_storage.open(track.audio_file.name, "rb")
+    except (FileNotFoundError, OSError):
+        raise Http404("Track not found") from None
+    response = FileResponse(
+        audio,
+        content_type=track.audio_mime_type,
+        as_attachment=False,
+    )
+    response["Content-Disposition"] = "inline"
+    return response
