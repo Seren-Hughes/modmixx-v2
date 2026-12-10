@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ track.title }} | modmixx{% endblock %}
+{# Direct links to the delete URL land here. The in-page modals POST straight away and never visit this page. #}
+{% block content %}
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-danger text-white">
+                    <h3>Delete Track</h3>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-warning">
+                        <strong>Warning:</strong> This action cannot be undone! Your track and all associated comments will be permanently deleted.
+                    </div>
+                    <p>Are you sure you want to delete <strong>"{{ track.title }}"</strong>?</p>
+                    <form method="post" action="{% url 'track_delete' track.slug %}">
+                        {% csrf_token %}
+                        <div class="d-flex justify-content-between">
+                            <a href="{% url 'track_detail' track.slug %}" class="btn btn-secondary">Cancel</a>
+                            <button type="submit" class="btn btn-danger">Delete Track Permanently</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
