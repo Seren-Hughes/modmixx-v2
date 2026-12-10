@@ -356,24 +356,20 @@ SECURE_CSP = {
 }
 
 # Content Moderation Settings
-# OpenAI Moderations API checks user-written text. With no key the
-# call fails and forms fail open, logged by exception type only.
+# OpenAI Moderations API checks user-written text and uploaded images.
+# With no key the call fails and forms fail open, logged by exception
+# type only.
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 OPENAI_MODERATION_MODEL = os.environ.get(
     "OPENAI_MODERATION_MODEL", "omni-moderation-latest"
 )
 
-
-# Rekognition config
+# Image moderation config (OpenAI; see tracks.services.moderation).
+# AWS_REGION is for S3 storage.
 AWS_REGION = os.environ.get("AWS_REGION", "eu-west-1")
 IMAGE_MODERATION_ENABLED = (
     os.environ.get("IMAGE_MODERATION_ENABLED", "true").lower() == "true"
 )
-REKOG_MIN_CONFIDENCE = int(os.environ.get("REKOG_MIN_CONFIDENCE", "80"))
-
-# Rekognition credentials
-REKOGNITION_ACCESS_KEY = os.environ.get("REKOGNITION_ACCESS_KEY")
-REKOGNITION_SECRET = os.environ.get("REKOGNITION_SECRET")
 
 # reCAPTCHA keys
 RECAPTCHA_PUBLIC_KEY = os.environ.get("RECAPTCHA_PUBLIC_KEY")
