@@ -1,10 +1,12 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.timesince import timesince
+from django.views.decorators.http import require_GET
 
 from comments.forms import CommentForm
 from comments.models import Comment
@@ -14,16 +16,15 @@ from .models import Track
 
 
 # Create your views here.
-@login_required
-def track_feed(request):
+def _approved_feed_qs():
+    """Return the queryset of approved tracks shown in the feed.
+
+    Shared by the server-rendered feed, the JSON feed API, and the
+    upload-error re-render so the three paths cannot drift apart.
     """
-    Server-render (SSR) the first page (5 newest tracks).
-    Only show APPROVED tracks to maintain community standards.
-    """
-    # Query set for approved tracks (qs)
-    tracks_qs = (
+    return (
         Track.objects.filter(moderation_status="APPROVED")
-        .select_related("user__profile")
+        .select_related("user", "user__profile")
         .prefetch_related(
             Prefetch(
                 "comments", queryset=Comment.objects.filter(deleted=False)
@@ -31,6 +32,15 @@ def track_feed(request):
         )
         .order_by("-created_at")
     )
+
+
+@login_required
+def track_feed(request):
+    """
+    Server-render (SSR) the first page (5 newest tracks).
+    Only show APPROVED tracks to maintain community standards.
+    """
+    tracks_qs = _approved_feed_qs()
 
     # Paginate first page to match AJAX API
     paginator = Paginator(tracks_qs, 5)
@@ -235,7 +245,7 @@ def track_upload(request):
                     messages.error(request, f"{field_name}: {error}")
 
             # Render feed with modal state preserved for error correction
-            tracks = Track.objects.all()[:5]
+            tracks = _approved_feed_qs()[:5]
             return render(
                 request,
                 "tracks/feed.html",
@@ -402,6 +412,8 @@ def upload_track(request):
     return redirect("feed")
 
 
+@login_required
+@require_GET
 def track_feed_api(request):
     """
     JSON API endpoint for infinite scroll track feed pagination.
@@ -415,16 +427,8 @@ def track_feed_api(request):
     Returns:
         JsonResponse: Paginated tracks with metadata and navigation info
     """
-    from django.core.paginator import Paginator
-    from django.db.models import Count
-    from django.utils.timesince import timesince
-
-    # Get all tracks with related data
-    # QuerySet - qs (lazy, not executed yet)
-    tracks_qs = (
-        Track.objects.select_related("user", "user__profile")
-        .annotate(comment_count=Count("comments"))
-        .order_by("-created_at")
+    tracks_qs = _approved_feed_qs().annotate(
+        comment_count=Count("comments")
     )
 
     # Paginate (5 items per page for infinite scroll)
