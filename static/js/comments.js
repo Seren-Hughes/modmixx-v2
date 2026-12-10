@@ -271,6 +271,56 @@ document.addEventListener('DOMContentLoaded', function() {
                 showCommentError('Network error. Please try again.', form);
             });
         }
+
+        // Like form on the track detail page: same plain POST form as
+        // the feed, intercepted here so the count updates in place.
+        if (e.target.classList.contains('like-form')) {
+            e.preventDefault();
+            const form = e.target;
+
+            fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getFormCsrfToken(form),
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new URLSearchParams()
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('Network error');
+                return response.json();
+            })
+            .then(data => updateLikeToggle(form, data))
+            .catch(error => console.error('Error:', error));
+        }
+
+        // Report form on the track detail page: submit without the
+        // reload, the report still lands in the admin queue either way.
+        if (e.target.classList.contains('report-form')) {
+            e.preventDefault();
+            const form = e.target;
+            const reason = form.querySelector('textarea[name="reason"]').value;
+
+            fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getFormCsrfToken(form),
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new URLSearchParams({ reason: reason })
+            })
+            .then(response => {
+                if (!response.ok) throw new Error('Network error');
+                return response.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    form.reset();
+                    showToast('Thanks, your report has been sent for review.');
+                }
+            })
+            .catch(error => console.error('Error:', error));
+        }
     });
 });
 
@@ -309,6 +359,35 @@ function getCookie(name) {
         });
     }
     return cookieValue;
+}
+
+// CSRF token from the submitting form, falling back to the cookie
+// the handlers above already use for comment posts.
+function getFormCsrfToken(form) {
+    const input = form.querySelector('[name=csrfmiddlewaretoken]');
+    if (input && input.value) {
+        return input.value;
+    }
+    return getCookie('csrftoken');
+}
+
+// Reflect a like toggle response in the detail page button. Unlike
+// the feed cards, this button swaps outline/solid danger styling
+// for its liked state instead of text colours.
+function updateLikeToggle(form, data) {
+    const button = form.querySelector('[data-like-toggle]');
+    if (!button) return;
+    const count = form.querySelector('[data-like-count]');
+    if (count) count.textContent = data.like_count;
+    const label = form.querySelector('[data-like-text]');
+    if (label) label.textContent = data.liked ? 'Liked' : 'Like';
+    button.classList.toggle('liked', data.liked);
+    button.classList.toggle('btn-danger', data.liked);
+    button.classList.toggle('btn-outline-danger', !data.liked);
+    button.setAttribute('aria-pressed', String(data.liked));
+    if (button.dataset.likeLabel && button.dataset.unlikeLabel) {
+        button.setAttribute('aria-label', data.liked ? button.dataset.unlikeLabel : button.dataset.likeLabel);
+    }
 }
 
 // Update the comment count badge in the track header

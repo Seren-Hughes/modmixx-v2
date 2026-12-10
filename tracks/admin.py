@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.utils import timezone
 
-from .models import Track
+from .models import Like, Report, Track
 from .services.moderation import scan_image_bytes
 
 
@@ -76,3 +76,47 @@ class TrackAdmin(admin.ModelAdmin):
             updated += 1
 
         self.message_user(request, f"Re-scanned {updated} track(s).")
+
+
+@admin.register(Like)
+class LikeAdmin(admin.ModelAdmin):
+    """Likes are only ever created by the toggle on a track page."""
+
+    list_display = ["user", "track", "created_at"]
+    list_filter = ["created_at"]
+    search_fields = ["user__email", "track__title"]
+    readonly_fields = ["user", "track", "created_at"]
+    ordering = ["-created_at"]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(Report)
+class ReportAdmin(admin.ModelAdmin):
+    """The moderation queue for track reports.
+
+    This is the only place reports are listed, so who reported a
+    track never shows anywhere public.
+    """
+
+    list_display = ["track", "reporter", "reason", "status", "created_at"]
+    list_filter = ["status", "created_at"]
+    search_fields = ["track__title", "user__email", "reason"]
+    readonly_fields = ["track", "user", "reason", "created_at"]
+    ordering = ["-created_at"]
+    actions = ["mark_reviewed"]
+
+    def reporter(self, obj):
+        return obj.user
+
+    reporter.short_description = "Reporter"
+
+    @admin.action(description="Mark selected reports as reviewed")
+    def mark_reviewed(self, request, queryset):
+        updated = queryset.exclude(status="reviewed").update(
+            status="reviewed"
+        )
+        self.message_user(
+            request, f"Marked {updated} report(s) as reviewed."
+        )

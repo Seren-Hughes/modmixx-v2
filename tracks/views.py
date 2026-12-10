@@ -2,30 +2,54 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
-from django.db.models import Count, Prefetch, Q
+from django.db.models import (
+    BooleanField,
+    Count,
+    Exists,
+    OuterRef,
+    Prefetch,
+    Q,
+    Value,
+)
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timesince import timesince
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from comments.forms import CommentForm
 from comments.models import Comment
 
 from .forms import TrackUploadForm
-from .models import Track
+from .models import Like, Report, Track
 
 
 # Create your views here.
 # One shared queryset for the page, the API and the upload-error page.
 # If these drift apart, pending or rejected tracks can leak into the feed.
-def _approved_feed_qs(feedback_wanted_only=False):
+def _approved_feed_qs(user=None, feedback_wanted_only=False):
     """Approved tracks for the feed, newest first.
 
     The feedback filter lives here rather than in each caller so the
     server-rendered page and the API apply exactly the same narrowing
     on top of the approved-only rule.
+
+    ``user`` is the viewer, used only for the ``liked_by_me``
+    annotation. Anonymous viewers (and callers with no user) always
+    get False there.
     """
+    # Exists, not a join plus a per-track query: the feed page would
+    # otherwise ask "does this user like this track?" once per card.
+    # As a subquery it rides along in the same annotated query, so
+    # the page and the API both stay at a constant query count.
+    if user is not None and user.is_authenticated:
+        liked_by_me = Exists(
+            Like.objects.filter(track_id=OuterRef("pk"), user=user)
+        )
+    else:
+        liked_by_me = Value(False, output_field=BooleanField())
+
     qs = Track.objects.filter(moderation_status="APPROVED")
     if feedback_wanted_only:
         qs = qs.filter(feedback_wanted=True)
@@ -34,13 +58,42 @@ def _approved_feed_qs(feedback_wanted_only=False):
         # Count in the database instead of prefetching comments the feed
         # never shows. Deleted comments are soft-deleted, so they must
         # stay out of the count or the page, API and track page disagree.
+        # distinct=True on both counts: joining comments and likes in
+        # one annotation multiplies each count by the other relation
+        # (3 comments x 2 likes would read as 6 and 6).
         .annotate(
             visible_comment_count=Count(
-                "comments", filter=Q(comments__deleted=False)
-            )
+                "comments",
+                filter=Q(comments__deleted=False),
+                distinct=True,
+            ),
+            like_count=Count("likes", distinct=True),
+            liked_by_me=liked_by_me,
         )
         .order_by("-created_at")
     )
+
+
+def _is_ajax(request):
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def _redirect_back(request, fallback_url):
+    """Redirect to the Referer when it is same-site, else to fallback.
+
+    The like form lives on both the feed and the track page, so the
+    plain-POST path returns to wherever the user pressed it. Only a
+    same-site Referer is honoured; anything off-site or malformed
+    falls back rather than becoming an open redirect.
+    """
+    referer = request.headers.get("Referer", "")
+    if referer and url_has_allowed_host_and_scheme(
+        referer,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(referer)
+    return redirect(fallback_url)
 
 
 @login_required
@@ -51,7 +104,7 @@ def track_feed(request):
     """
     feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
     tracks_qs = _approved_feed_qs(
-        feedback_wanted_only=feedback_wanted_only
+        request.user, feedback_wanted_only=feedback_wanted_only
     )
 
     # Paginate first page to match AJAX API
@@ -148,6 +201,9 @@ def track_detail(request, slug):
     # Only count non-deleted comments
     visible_comment_count = comments.filter(deleted=False).count()
 
+    like_count = track.likes.count()
+    liked_by_me = track.likes.filter(user=request.user).exists()
+
     # Handle comment submission with content moderation
     if request.method == "POST":
         form = CommentForm(request.POST)
@@ -173,9 +229,79 @@ def track_detail(request, slug):
             "track": track,
             "comments": comments,
             "visible_comment_count": visible_comment_count,
+            "like_count": like_count,
+            "liked_by_me": liked_by_me,
             "form": form,
         },
     )
+
+
+@login_required
+@require_POST
+def track_like(request, slug):
+    """Toggle the current user's like on a track.
+
+    POST only, so a stray link cannot change a like. AJAX callers
+    (fetch with X-Requested-With, as in comments.js) get JSON with
+    the new state and count; a plain form POST redirects back to
+    the page the button was on, falling back to the track page.
+    """
+    track = get_object_or_404(Track, slug=slug)
+
+    # get_or_create finds the existing row on the second press, so
+    # toggling off is deleting that row rather than creating a
+    # duplicate. The unique constraint on (user, track) is what
+    # stops a raced double-press from storing two rows.
+    like, created = Like.objects.get_or_create(
+        user=request.user, track=track
+    )
+    if created:
+        liked = True
+    else:
+        like.delete()
+        liked = False
+
+    like_count = track.likes.count()
+
+    if _is_ajax(request):
+        return JsonResponse({"liked": liked, "like_count": like_count})
+
+    return _redirect_back(
+        request, reverse("track_detail", args=[track.slug])
+    )
+
+
+@login_required
+@require_POST
+def track_report(request, slug):
+    """File a report on a track for the admin moderation queue.
+
+    The reason is optional (a bare flag is a valid report) and is
+    trimmed and capped at the field length here, since this view
+    takes the raw POST value instead of going through a form.
+    Reports are only ever listed in the admin; there is no public
+    endpoint that exposes who reported what.
+    """
+    track = get_object_or_404(Track, slug=slug)
+
+    reason = request.POST.get("reason", "").strip()[:500]
+    report = Report.objects.create(
+        user=request.user, track=track, reason=reason
+    )
+
+    if _is_ajax(request):
+        return JsonResponse(
+            {
+                "success": True,
+                "reported": True,
+                "status": report.status,
+            }
+        )
+
+    messages.success(
+        request, "Thanks, your report has been sent for review."
+    )
+    return redirect("track_detail", slug=track.slug)
 
 
 @login_required
@@ -268,7 +394,7 @@ def track_upload(request):
 
             # Render feed with modal state preserved for error correction
             # Use the approved feed here too, not every track in the database
-            tracks = _approved_feed_qs()[:5]
+            tracks = _approved_feed_qs(request.user)[:5]
             return render(
                 request,
                 "tracks/feed.html",
@@ -453,7 +579,7 @@ def track_feed_api(request):
     # feed.js reads that name.
     feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
     tracks_qs = _approved_feed_qs(
-        feedback_wanted_only=feedback_wanted_only
+        request.user, feedback_wanted_only=feedback_wanted_only
     )
 
     # Paginate (5 items per page for infinite scroll)
@@ -481,6 +607,9 @@ def track_feed_api(request):
                 "created_ago": timesince(t.created_at) + " ago",
                 "feedback_wanted": bool(t.feedback_wanted),
                 "comment_count": t.visible_comment_count,
+                "like_count": t.like_count,
+                "liked_by_me": bool(t.liked_by_me),
+                "like_url": reverse("track_like", args=[t.slug]),
                 "duration": getattr(t, "duration", None),
                 "duration_display": (
                     t.get_duration_display()

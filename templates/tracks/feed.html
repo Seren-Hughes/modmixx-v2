@@ -191,8 +191,27 @@
                                     </div>
                                     <p class="audio-player__error" data-player-error role="alert" hidden></p>
                                 </div>
-                                <!-- Comments link -->
-                                <div class="mt-2">
+                                <!-- Like toggle and comments link -->
+                                <div class="mt-2 d-flex gap-3 align-items-center">
+                                    <form method="post"
+                                          action="{% url 'track_like' track.slug %}"
+                                          class="like-form d-inline"
+                                          data-like-form>
+                                        {% csrf_token %}
+                                        <button type="submit"
+                                                class="like-btn btn btn-link text-decoration-none p-0 {% if track.liked_by_me %}liked text-danger{% else %}text-muted{% endif %}"
+                                                data-like-toggle
+                                                aria-pressed="{{ track.liked_by_me|yesno:'true,false' }}"
+                                                aria-label="{% if track.liked_by_me %}Unlike{% else %}Like{% endif %} {{ track.title }}"
+                                                data-like-label="Like {{ track.title }}"
+                                                data-unlike-label="Unlike {{ track.title }}">
+                                            <i class="fa fa-heart"
+                                               data-like-icon
+                                               aria-hidden="true"></i>
+                                            <span data-like-count>{{ track.like_count }}</span>
+                                            <span class="visually-hidden" data-like-text>{% if track.liked_by_me %}Liked{% else %}Like{% endif %}</span>
+                                        </button>
+                                    </form>
                                     <a href="{% url 'track_detail' track.slug %}#comments"
                                        class="text-decoration-none text-muted">
                                         <i class="fa fa-comment me-1"></i>
