@@ -225,7 +225,9 @@ SOCIALACCOUNT_PROVIDERS = {
 # Implements email-based authentication with Google OAuth integration
 # Configured for sheltered community approach (members-only content)
 # Environment-specific SITE_ID
-SITE_ID = int(os.environ.get("SITE_ID", "2"))  # Default to 2 for production
+# Default 1: a fresh database has only Site 1, which allauth's
+# provider_login_url uses.
+SITE_ID = int(os.environ.get("SITE_ID", "1"))
 
 # Current Allauth 65+ settings format
 ACCOUNT_LOGIN_METHODS = {"email"}
@@ -280,13 +282,11 @@ AWS_S3_CUSTOM_DOMAIN = (
 AWS_DEFAULT_ACL = ""
 AWS_QUERYSTRING_AUTH = False  # Clean public URLs
 
-# Use S3 for all media files
-DEFAULT_FILE_STORAGE = "storages.backends.s3boto3.S3Boto3Storage"
-
 # URL for accessing media files
 MEDIA_URL = f"https://{AWS_S3_CUSTOM_DOMAIN}/"
 
-# Django 5 storage config
+# STORAGES is the effective storage config; the old
+# DEFAULT_FILE_STORAGE setting is obsolete and ignored.
 STORAGES = {
     "default": {
         "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
@@ -354,7 +354,7 @@ SECURE_CSP = {
 }
 
 # Content Moderation Settings
-# Perspective API 
+# Perspective API
 PERSPECTIVE_API_KEY = os.environ.get("PERSPECTIVE_API_KEY")
 
 
