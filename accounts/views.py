@@ -3,6 +3,7 @@ from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 
 from tracks.models import Track
@@ -172,14 +173,21 @@ def login_redirect(request):
 def profile(request, username):
     """Display public profile view for any user."""
     profile = get_object_or_404(Profile, username=username)
-    user_tracks = Track.objects.filter(user=profile.user).order_by(
+    tracks_qs = Track.objects.filter(user=profile.user).order_by(
         "-created_at"
     )
+
+    # Same page size as the feed, so a profile with many tracks does
+    # not render them all at once. user_tracks stays in the context
+    # (now a page) so existing template loops keep working.
+    paginator = Paginator(tracks_qs, 5)
+    page_obj = paginator.get_page(request.GET.get("page", 1))
 
     context = {
         "profile": profile,
         "is_owner": request.user == profile.user,
-        "user_tracks": user_tracks,
+        "user_tracks": page_obj,
+        "page_obj": page_obj,
     }
 
     return render(request, "accounts/profile.html", context)
