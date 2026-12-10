@@ -18,6 +18,8 @@ class Track(models.Model):
         audio_file (FileField): The audio file of the track.
         track_image (ImageField): An optional image associated with the track.
         user (ForeignKey): The user who uploaded the track.
+        challenge (ForeignKey): The monthly challenge this track was
+            entered for, if any.
         created_at (DateTimeField): Timestamp when the track was created.
         updated_at (DateTimeField): Timestamp when the track was last updated.
     Methods:
@@ -41,6 +43,19 @@ class Track(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="tracks",
+    )
+
+    # Monthly challenge this track was entered for, if any. SET_NULL
+    # rather than CASCADE: removing a challenge should unlink its
+    # entries, not delete members' tracks with them. related_name
+    # gives MonthlyChallenge.tracks, which the challenge page will
+    # read to list submissions.
+    challenge = models.ForeignKey(
+        "challenges.MonthlyChallenge",
+        on_delete=models.SET_NULL,
+        related_name="tracks",
+        null=True,
+        blank=True,
     )
 
     # Timestamps

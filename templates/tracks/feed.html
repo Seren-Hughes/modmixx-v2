@@ -65,6 +65,11 @@
                                 <a href="{% url 'track_detail' track.slug %}"
                                    class="text-decoration-none h5">{{ track.title }}</a>
                             </h2>
+                            {% if track.challenge %}
+                                <p class="mb-2">
+                                    <span class="badge bg-secondary">Monthly challenge entry</span>
+                                </p>
+                            {% endif %}
                             <!-- Description -->
                             <p class="track-description">
                                 {% if track.description %}{{ track.description|truncatewords:10 }}{% endif %}
@@ -354,6 +359,16 @@
                             {% if upload_form.description.errors %}
                                 <div class="invalid-feedback">
                                     {% for error in upload_form.description.errors %}{{ error }}{% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <!-- Monthly Challenge -->
+                        <div class="mb-3">
+                            <label for="{{ upload_form.challenge.id_for_label }}" class="form-label">Monthly challenge (optional)</label>
+                            {{ upload_form.challenge }}
+                            {% if upload_form.challenge.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in upload_form.challenge.errors %}{{ error }}{% endfor %}
                                 </div>
                             {% endif %}
                         </div>

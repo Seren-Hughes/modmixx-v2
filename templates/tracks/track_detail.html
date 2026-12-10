@@ -46,6 +46,11 @@
     class="text-decoration-none">{{ track.user.profile.display_name|default:track.user.profile.username|escape }}</a>
                     • {{ track.created_at|timesince }} ago
                 </p>
+                {% if track.challenge %}
+                    <p class="mb-3">
+                        <span class="badge bg-secondary">Monthly challenge entry</span>
+                    </p>
+                {% endif %}
                 <!-- Track description -->
                 {% if track.description %}
                     <div class="mb-4">
