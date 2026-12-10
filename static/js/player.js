@@ -19,11 +19,18 @@
   through Web Audio would break every track. Playback is therefore driven
   by the <audio> element itself, which needs no CORS headers.
 
+  The waveform (#27) therefore does not decode the <audio> element's
+  media at all: it fetches the same-origin stream endpoint
+  (data-audio-stream-url, served by Django from storage), decodes those
+  bytes with an OfflineAudioContext, and reduces them to ~120 peaks
+  cached per track. Playback and waveform decoding never share a path,
+  so a decode failure cannot mute or stall a track.
+
   The AudioContext/MediaElementSource pair is still created lazily by
-  ensureAnalysis(), purely as the hook the waveform (#27) and spectrogram
-  (#28) work will build on. It only runs for same-origin media, is cached
-  per element, and any failure leaves direct element playback untouched:
-  nothing in here sits between the element and the speakers.
+  ensureAnalysis(), purely as the hook the spectrogram (#28) work will
+  build on. It only runs for same-origin media, is cached per element,
+  and any failure leaves direct element playback untouched: nothing in
+  here sits between the element and the speakers.
 */
 (function() {
   'use strict';
@@ -38,6 +45,13 @@
   let analysisContext = null;
   let analysisDisabled = false;
   const analysisSources = new window.WeakMap();
+
+  // Waveform peaks, cached by stream URL so each track is fetched and
+  // decoded once per page however often it is (re-)rendered. The cache
+  // holds the in-flight promise, so simultaneous players for one track
+  // share a single fetch; failures are evicted so a later play retries.
+  const peaksCache = new window.Map();
+  const WAVEFORM_PEAKS = 120;
 
   function formatTime(seconds) {
     if (!window.Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -114,6 +128,67 @@
     }
   }
 
+  // Reduce decoded audio to WAVEFORM_PEAKS bucket maxima (0..1), taking
+  // the loudest sample across all channels in each bucket. A silent
+  // track yields all-zero peaks; the renderer draws those as minimal
+  // bars so the empty waveform stays visible and seekable.
+  function computePeaks(buffer) {
+    const channels = [];
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      channels.push(buffer.getChannelData(ch));
+    }
+    const length = channels.length ? channels[0].length : 0;
+    if (!length) return [];
+    const bucketSize = Math.max(1, Math.floor(length / WAVEFORM_PEAKS));
+    const peaks = [];
+    let maxPeak = 0;
+    for (let start = 0; start < length && peaks.length < WAVEFORM_PEAKS; start += bucketSize) {
+      let peak = 0;
+      const end = Math.min(start + bucketSize, length);
+      channels.forEach(function(data) {
+        for (let i = start; i < end; i++) {
+          const value = Math.abs(data[i]);
+          if (value > peak) peak = value;
+        }
+      });
+      peaks.push(peak);
+      if (peak > maxPeak) maxPeak = peak;
+    }
+    if (maxPeak > 0) {
+      for (let i = 0; i < peaks.length; i++) peaks[i] /= maxPeak;
+    }
+    return peaks;
+  }
+
+  // Fetch same-origin audio bytes and decode them to peaks (cached per
+  // stream URL). The bytes come from Django's stream endpoint, not the
+  // S3 media URL the <audio> element plays: fetch() of the S3 URL is
+  // blocked by the missing CORS headers noted at the top of this file.
+  // An OfflineAudioContext is used purely as a decoder -- decoding
+  // there needs no user gesture, and nothing connects to an output, so
+  // a suspended page-lifetime context can never stall it.
+  function loadPeaks(streamUrl) {
+    const cached = peaksCache.get(streamUrl);
+    if (cached) return cached;
+    const promise = (async function() {
+      const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtor || !window.fetch) {
+        throw new Error('Waveform decoding is not supported here');
+      }
+      const response = await window.fetch(streamUrl);
+      if (!response.ok) throw new Error(`Audio stream request failed: ${response.status}`);
+      const bytes = await response.arrayBuffer();
+      const decoder = new OfflineCtor(1, 1, 44100);
+      const buffer = await decoder.decodeAudioData(bytes);
+      return computePeaks(buffer);
+    })();
+    peaksCache.set(streamUrl, promise);
+    promise.catch(function() {
+      peaksCache.delete(streamUrl);
+    });
+    return promise;
+  }
+
   function bindPlayer(root) {
     if (!root || root.dataset.playerBound) return;
     const audio = root.querySelector('[data-audio-element]');
@@ -129,8 +204,14 @@
     const announcer = root.querySelector('[data-player-announcer]');
     const errorBox = root.querySelector('[data-player-error]');
     const toggleLabel = root.querySelector('[data-player-toggle-label]');
+    const waveform = root.querySelector('[data-player-waveform]');
+    const waveformCanvas = waveform ? waveform.querySelector('[data-player-waveform-canvas]') : null;
+    const streamUrl = root.dataset.audioStreamUrl || '';
     const title = root.dataset.trackTitle || 'track';
     let seeking = false;
+    let waveformPeaks = null;
+    let waveformStarted = false;
+    let waveformDragging = false;
 
     root.dataset.playerBound = '1';
     root.classList.add('is-enhanced');
@@ -148,6 +229,103 @@
 
     function hideError() {
       if (errorBox) errorBox.hidden = true;
+    }
+
+    // Draw the cached peaks, colouring the played portion by
+    // currentTime/duration. The canvas backing store is sized in
+    // device pixels and drawn in CSS pixels via setTransform, so bars
+    // stay crisp (and the right size after a resize) on retina screens.
+    // Called from syncTimes(), so the waveform follows the same
+    // timeupdate cadence as the seek slider and gets no animation of
+    // its own -- under reduced-motion there is nothing extra to stop.
+    function drawWaveform() {
+      if (!waveform || !waveformCanvas || !waveformPeaks || !waveformPeaks.length) return;
+      const width = waveform.clientWidth;
+      const height = waveform.clientHeight;
+      if (!width || !height) return;
+      const ctx = waveformCanvas.getContext('2d');
+      if (!ctx) return;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(height * ratio);
+      if (waveformCanvas.width !== pixelWidth || waveformCanvas.height !== pixelHeight) {
+        waveformCanvas.width = pixelWidth;
+        waveformCanvas.height = pixelHeight;
+      }
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const duration = audio.duration;
+      const progress = window.Number.isFinite(duration) && duration > 0
+        ? (audio.currentTime || 0) / duration
+        : 0;
+      const playedX = progress * width;
+      const styles = window.getComputedStyle(waveform);
+      const playedColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
+      const slot = width / waveformPeaks.length;
+      const barWidth = Math.max(1, slot * 0.6);
+      for (let i = 0; i < waveformPeaks.length; i++) {
+        const barHeight = Math.max(2, waveformPeaks[i] * (height - 8));
+        const x = i * slot + (slot - barWidth) / 2;
+        ctx.fillStyle = x + barWidth / 2 <= playedX ? playedColor : '#d9dee3';
+        ctx.fillRect(x, (height - barHeight) / 2, barWidth, barHeight);
+      }
+      // Playhead at the exact edge of the played portion.
+      ctx.fillStyle = playedColor;
+      ctx.fillRect(Math.min(Math.max(playedX - 1, 0), width - 2), 0, 2, height);
+    }
+
+    // Waveform failure (stream 404, decode error, no Web Audio) hides
+    // the waveform and nothing else: the seek slider remains the
+    // single source of truth for position and keeps working.
+    // waveformStarted resets so the next play retries the load.
+    function hideWaveform() {
+      waveformStarted = false;
+      waveformPeaks = null;
+      if (waveform) {
+        waveform.hidden = true;
+        waveform.classList.remove('is-loading');
+        waveform.removeAttribute('aria-busy');
+      }
+    }
+
+    // Start loading peaks once per player. Triggered lazily (see the
+    // observer at the bottom of bindPlayer, and the play handler) so
+    // a long feed does not decode every track on page load.
+    function ensureWaveform() {
+      if (!waveform || !waveformCanvas || !streamUrl || waveformStarted) return;
+      const AudioCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!window.fetch || !AudioCtor) return; // unsupported: stay hidden
+      waveformStarted = true;
+      waveform.hidden = false;
+      waveform.classList.add('is-loading');
+      waveform.setAttribute('aria-busy', 'true');
+      loadPeaks(streamUrl).then(function(peaks) {
+        // Decoded to nothing (zero-length buffer): hide rather than
+        // draw a fake flat line. Silence is different -- it decodes
+        // to all-zero peaks and draws as minimal bars (see drawWaveform).
+        if (!peaks.length) {
+          hideWaveform();
+          return;
+        }
+        waveformPeaks = peaks;
+        waveform.classList.remove('is-loading');
+        waveform.removeAttribute('aria-busy');
+        drawWaveform();
+      }).catch(function() {
+        hideWaveform();
+      });
+    }
+
+    // Waveform pointer position -> audio.currentTime. The seek slider
+    // mirrors this via syncTimes(), so there is still one position.
+    function seekWaveform(clientX) {
+      if (!waveform) return;
+      if (!window.Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const rect = waveform.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
+      audio.currentTime = ratio * audio.duration;
+      syncTimes();
     }
 
     function syncToggle() {
@@ -171,6 +349,7 @@
         }
         seek.setAttribute('aria-valuetext', `${formatTime(current)} of ${formatTime(duration)}`);
       }
+      drawWaveform();
     }
 
     function syncMute() {
@@ -214,6 +393,7 @@
       activeAudio = audio;
       pauseOthers(audio);
       ensureAnalysis(audio);
+      ensureWaveform();
       hideError();
       syncToggle();
       announce(announcer, `Playing ${title}`);
@@ -293,6 +473,66 @@
       });
     }
 
+    if (waveform) {
+      // Click or drag on the waveform seeks, mirroring the slider:
+      // `seeking` holds syncTimes() off the slider while dragging,
+      // and the release announces the new position once. Pointer
+      // capture keeps the drag alive outside the element. The seek
+      // slider stays the keyboard path; the waveform is aria-hidden
+      // in the markup (the canvas is decorative) so assistive tech
+      // is not offered a second, keyboard-inaccessible slider.
+      waveform.addEventListener('pointerdown', function(event) {
+        waveformDragging = true;
+        seeking = true;
+        if (waveform.setPointerCapture && event.pointerId !== undefined) {
+          try {
+            waveform.setPointerCapture(event.pointerId);
+          } catch {
+            // Capture is a nicety for drags crossing the edge; a
+            // browser refusing it still seeks on the next move.
+          }
+        }
+        seekWaveform(event.clientX);
+      });
+      waveform.addEventListener('pointermove', function(event) {
+        if (waveformDragging) seekWaveform(event.clientX);
+      });
+      function endWaveformDrag() {
+        if (!waveformDragging) return;
+        waveformDragging = false;
+        seeking = false;
+        syncTimes();
+        announce(announcer, `At ${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
+      }
+      waveform.addEventListener('pointerup', endWaveformDrag);
+      waveform.addEventListener('pointercancel', endWaveformDrag);
+
+      // Redraw at the new size whenever the container itself changes
+      // (window resize, card reflow); drawWaveform() no-ops until
+      // peaks have loaded, so this is cheap before that.
+      if ('ResizeObserver' in window) {
+        new window.ResizeObserver(function() { drawWaveform(); }).observe(waveform);
+      } else {
+        window.addEventListener('resize', drawWaveform);
+      }
+
+      // Lazy decode: start when this player first approaches the
+      // viewport (the play handler above is the other trigger, and
+      // the fallback where IntersectionObserver is unavailable), so
+      // binding a long feed does not fetch every track at page load.
+      if (streamUrl && 'IntersectionObserver' in window) {
+        const visibilityObserver = new window.IntersectionObserver(function(entries) {
+          entries.forEach(function(entry) {
+            if (entry.isIntersecting) {
+              ensureWaveform();
+              visibilityObserver.disconnect();
+            }
+          });
+        }, { rootMargin: '200px' });
+        visibilityObserver.observe(root);
+      }
+    }
+
     syncToggle();
     syncTimes();
     syncMute();
@@ -309,11 +549,15 @@
     }
   }
 
-  // Internal hook for later analysis work (#27 waveform, #28 spectrogram):
+  // Internal hook for later analysis work (#28 spectrogram):
   // getAnalysisContext(audio) returns the shared { context, source }
   // pair from ensureAnalysis(), or null when Web Audio cannot be used
   // for that element (the normal case for our S3 media). Callers must
-  // handle null by carrying on without analysis data.
+  // handle null by carrying on without analysis data. The waveform
+  // (#27) does not use this graph: it fetches same-origin stream bytes
+  // and decodes them itself (loadPeaks above), keeping element
+  // playback, waveform peaks and MediaElementSource analysis
+  // independent of each other.
   window.ModmixxPlayer = {
     bindPlayers: bindPlayers,
     init: bindPlayers,

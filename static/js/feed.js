@@ -124,13 +124,19 @@ function buildCard(t) {
             <div class="track-audio-section">
               <!-- Same player markup as templates/tracks/feed.html; player.js
                    binds it once loadMore() hands over the container. -->
-              <div class="audio-player" data-audio-player data-track-slug="${t.slug}" data-track-title="${escapeHtml(t.title)}">
+              <!-- The stream URL is the same-origin proxy path for this slug
+                   (track_audio_stream in tracks/urls.py); the waveform
+                   cannot fetch the S3 media URL directly -- no CORS. -->
+              <div class="audio-player" data-audio-player data-track-slug="${t.slug}" data-track-title="${escapeHtml(t.title)}" data-audio-stream-url="/tracks/api/${encodeURIComponent(t.slug)}/audio-stream/">
                 <audio preload="metadata" class="w-100" data-audio-element
                        data-track-slug="${t.slug}"
                        aria-label="Audio for ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}">
                   <source src="${t.audio_url}" type="${audioMimeType}">
                   Your browser does not support the audio element.
                 </audio>
+                <div class="audio-player__waveform" data-player-waveform hidden>
+                  <canvas class="audio-player__waveform-canvas" data-player-waveform-canvas aria-hidden="true"></canvas>
+                </div>
                 <div class="audio-player__controls">
                   <button type="button" class="audio-player__toggle" data-player-toggle
                           aria-label="Play ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}" aria-pressed="false">
