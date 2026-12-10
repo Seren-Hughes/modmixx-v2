@@ -1,1 +1,100 @@
-# Create your tests here.
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from accounts.models import Profile
+
+from .models import Track
+
+TEST_STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.InMemoryStorage",
+    },
+    "staticfiles": {
+        "BACKEND": (
+            "django.contrib.staticfiles.storage.StaticFilesStorage"
+        ),
+    },
+}
+
+
+@override_settings(STORAGES=TEST_STORAGES)
+class TrackFeedApiTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            "listener@example.com", "test-password-123"
+        )
+        profile, _ = Profile.objects.get_or_create(user=self.user)
+        profile.username = "listener"
+        profile.display_name = "Listener"
+        profile.save()
+        self.user.profile = profile
+
+        self.approved = Track.objects.create(
+            title="Approved Track",
+            user=self.user,
+            audio_file="tracks/approved.mp3",
+            moderation_status="APPROVED",
+        )
+        self.pending = Track.objects.create(
+            title="Pending Track",
+            user=self.user,
+            audio_file="tracks/pending.mp3",
+            moderation_status="PENDING",
+        )
+        self.rejected = Track.objects.create(
+            title="Rejected Track",
+            user=self.user,
+            audio_file="tracks/rejected.mp3",
+            moderation_status="REJECTED",
+        )
+
+    def test_anonymous_is_redirected_to_login(self):
+        response = self.client.get(reverse("track_feed_api"))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response.url)
+
+    def test_logged_in_user_only_sees_approved_tracks(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("track_feed_api"))
+
+        self.assertEqual(response.status_code, 200)
+        titles = [track["title"] for track in response.json()["tracks"]]
+        self.assertEqual(titles, ["Approved Track"])
+        self.assertNotIn("Pending Track", titles)
+        self.assertNotIn("Rejected Track", titles)
+        self.assertEqual(
+            response.json()["tracks"][0]["audio_url"],
+            self.approved.audio_file.url,
+        )
+
+    def test_logged_in_user_post_is_not_allowed(self):
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse("track_feed_api"))
+
+        self.assertEqual(response.status_code, 405)
+
+    def test_upload_error_renders_only_approved_tracks(self):
+        self.client.force_login(self.user)
+
+        with patch(
+            "tracks.forms.get_toxicity_score", return_value=0.0
+        ), patch("tracks.forms.scan_image_bytes") as mock_scan:
+            response = self.client.post(
+                reverse("track_upload"),
+                {"title": "Valid Title", "description": ""},
+            )
+
+        mock_scan.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        titles = [track.title for track in response.context["tracks"]]
+        self.assertEqual(titles, ["Approved Track"])
+        self.assertContains(response, "Approved Track")
+        self.assertNotContains(response, "Pending Track")
+        self.assertNotContains(response, "Rejected Track")
