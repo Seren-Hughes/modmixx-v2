@@ -1,10 +1,9 @@
 from django.contrib import admin
 from .models import Comment
 
+
 # Register your models here.
-admin.site.register(Comment)
-
-
+@admin.register(Comment)
 class CommentAdmin(admin.ModelAdmin):
     """
     Admin interface for Comment model with moderation capabilities.
@@ -21,4 +20,5 @@ class CommentAdmin(admin.ModelAdmin):
         "needs_review",
     )
     list_filter = ("is_approved", "needs_review")
-    search_fields = ("content",)
+    # The user logs in by email; the username lives on their profile.
+    search_fields = ("content", "user__email", "user__profile__username")
