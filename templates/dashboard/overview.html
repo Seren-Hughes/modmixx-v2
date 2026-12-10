@@ -10,6 +10,7 @@
             <h1 class="dashboard-title">Dashboard</h1>
             <p class="lead text-muted">What needs attention on modmixx right now.</p>
             <p>
+                <a class="btn btn-primary" href="{% url 'dashboard:moderation_queue' %}">Review moderation queue</a>
                 <a class="btn btn-outline-secondary" href="{% url 'admin:index' %}">Open Django admin</a>
             </p>
         </header>

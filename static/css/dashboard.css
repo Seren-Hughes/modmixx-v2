@@ -1,5 +1,5 @@
-/* Staff dashboard overview. Colours and spacing come from
-   variables.css so the page matches the rest of the site. */
+/* Staff dashboard overview and moderation queue. Colours and
+   spacing come from variables.css so the pages match the site. */
 .dashboard-header {
     margin-bottom: var(--spacing-md);
 }
@@ -54,6 +54,28 @@
 .dashboard-meta {
     font-size: 0.9rem;
     color: #6c757d;
+}
+
+.moderation-image {
+    width: 100%;
+    max-height: 12rem;
+    object-fit: cover;
+    margin-bottom: var(--spacing-sm);
+    border-radius: var(--border-radius-lg);
+}
+
+.moderation-labels {
+    margin-top: var(--spacing-sm);
+    margin-bottom: 0;
+    font-size: 0.9rem;
+    color: #6c757d;
+}
+
+.moderation-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-sm);
 }
 
 @media (max-width: 576px) {
