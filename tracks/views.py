@@ -111,10 +111,25 @@ def track_detail(request, slug):
         Track.objects.select_related("user", "user__profile"), slug=slug
     )
 
+    # The comment partial recurses into replies and reads each author's
+    # profile, so load reply authors up front instead of querying per
+    # reply. Built deepest level first because the partial recurses.
+    # The main queryset also joins parent, because the template checks
+    # comment.parent on every comment to find the top-level ones.
+    # Deleted comments stay in the queryset: they render as a
+    # placeholder so their replies keep their place in the thread.
+    deep_replies = Comment.objects.select_related("user", "user__profile")
+    mid_replies = Comment.objects.select_related(
+        "user", "user__profile"
+    ).prefetch_related(Prefetch("replies", queryset=deep_replies))
+    replies = Comment.objects.select_related(
+        "user", "user__profile"
+    ).prefetch_related(Prefetch("replies", queryset=mid_replies))
+
     comments = (
         Comment.objects.filter(track=track)
-        .select_related("user__profile")
-        .prefetch_related("replies")
+        .select_related("user", "user__profile", "parent")
+        .prefetch_related(Prefetch("replies", queryset=replies))
         .order_by("created_at")
     )
 

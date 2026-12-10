@@ -129,3 +129,28 @@ class FeedQueryTests(TestCase):
         self.assertLessEqual(
             len(after.captured_queries), len(baseline.captured_queries) + 2
         )
+
+    def test_track_detail_query_count_does_not_grow_per_reply(self):
+        self.client.force_login(self.user)
+        detail_url = reverse(
+            "track_detail", kwargs={"slug": self.track.slug}
+        )
+
+        with CaptureQueriesContext(connection) as baseline:
+            self.client.get(detail_url)
+
+        for number in range(3):
+            Comment.objects.create(
+                user=self.user,
+                track=self.track,
+                content=f"Extra reply {number}",
+                parent=self.top_comment,
+            )
+
+        with CaptureQueriesContext(connection) as after:
+            self.client.get(detail_url)
+
+        self.assertLess(len(after.captured_queries), 30)
+        self.assertLessEqual(
+            len(after.captured_queries), len(baseline.captured_queries) + 2
+        )
