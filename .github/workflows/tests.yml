@@ -29,5 +29,16 @@ jobs:
         run: pip install -r requirements.txt
       - name: Django system check
         run: python manage.py check
+      # The deploy check needs production-mode settings, so it gets
+      # its own env: DEBUG off (the test step itself stays on
+      # DEBUG=True, see above) and a long dummy secret, which
+      # security.W009 otherwise flags. ALLOWED_HOSTS just needs
+      # to be non-empty.
+      - name: Django deploy check
+        env:
+          DEBUG: "False"
+          SECRET_KEY: ci-deploy-check-secret-key-0123456789abcdef-extra1
+          ALLOWED_HOSTS: example.com
+        run: python manage.py check --deploy
       - name: Run tests
         run: python manage.py test
