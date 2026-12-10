@@ -9,10 +9,12 @@ from django.core.files.uploadedfile import (
     TemporaryUploadedFile,
 )
 from django.core.validators import FileExtensionValidator
+from django.db.models import Q, Subquery
 from django.utils import timezone
 from mutagen import File as MutagenFile
 from ulid import ULID
 
+from challenges.models import MonthlyChallenge
 from core.utils import get_toxicity_score
 
 from .models import Track
@@ -198,6 +200,7 @@ class TrackUploadForm(forms.ModelForm):
         description (str): A description of the track (max 1000 characters).
         audio_file (File): The audio file - MP3, WAV, FLAC, M4A, AAC, or OGG.
         track_image (File): Optional cover image - JPG, PNG, or WebP format.
+        challenge (MonthlyChallenge): Optional monthly challenge entry.
 
     Validation:
         - Audio files: Content-type verification, size limits,
@@ -239,9 +242,23 @@ class TrackUploadForm(forms.ModelForm):
         ),
     )
 
+    challenge = forms.ModelChoiceField(
+        queryset=MonthlyChallenge.objects.none(),
+        required=False,
+        label="Monthly challenge (optional)",
+        empty_label="Not a challenge entry",
+        widget=forms.Select(attrs={"class": "form-control"}),
+    )
+
     class Meta:
         model = Track
-        fields = ["title", "description", "audio_file", "track_image"]
+        fields = [
+            "title",
+            "description",
+            "audio_file",
+            "track_image",
+            "challenge",
+        ]
         widgets = {
             "title": forms.TextInput(
                 attrs={
@@ -270,6 +287,31 @@ class TrackUploadForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # New uploads may only link the challenge running today. On
+        # edit, the track's existing challenge stays in the choices
+        # even after its window has passed (the union below): without
+        # it, saving an unrelated edit would fail validation on a
+        # value the user never picked, and there would be no way to
+        # keep the link. The empty choice still allows clearing it.
+        # The active challenge is picked by subquery rather than
+        # MonthlyChallenge.current(), which would query straight
+        # away: as a subquery the choice stays unevaluated until
+        # the field renders or validates. The ordering mirrors
+        # current(), so overlapping windows pick the same row.
+        today = timezone.localdate()
+        active = (
+            MonthlyChallenge.objects.filter(
+                start_date__lte=today, end_date__gte=today
+            )
+            .order_by("-start_date", "-id")
+            .values("pk")[:1]
+        )
+        conditions = Q(pk__in=Subquery(active))
+        if self.instance and self.instance.pk and self.instance.challenge_id:
+            conditions |= Q(pk=self.instance.challenge_id)
+        self.fields["challenge"].queryset = MonthlyChallenge.objects.filter(
+            conditions
+        )
         # If this is an edit (instance exists), make file fields not required
         if self.instance and self.instance.pk:
             self.fields["audio_file"].required = False
