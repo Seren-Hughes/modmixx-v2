@@ -16,15 +16,14 @@ from .models import Track
 
 
 # Create your views here.
+# One shared queryset for the page, the API and the upload-error page.
+# If these drift apart, pending or rejected tracks can leak into the feed.
 def _approved_feed_qs():
-    """Return the queryset of approved tracks shown in the feed.
-
-    Shared by the server-rendered feed, the JSON feed API, and the
-    upload-error re-render so the three paths cannot drift apart.
-    """
+    """Approved tracks for the feed, newest first."""
     return (
         Track.objects.filter(moderation_status="APPROVED")
         .select_related("user", "user__profile")
+        # Deleted comments stay out of the feed
         .prefetch_related(
             Prefetch(
                 "comments", queryset=Comment.objects.filter(deleted=False)
@@ -245,6 +244,7 @@ def track_upload(request):
                     messages.error(request, f"{field_name}: {error}")
 
             # Render feed with modal state preserved for error correction
+            # Use the approved feed here too, not every track in the database
             tracks = _approved_feed_qs()[:5]
             return render(
                 request,
@@ -412,6 +412,8 @@ def upload_track(request):
     return redirect("feed")
 
 
+# Members only, like the feed page. Anonymous users must not get
+# audio URLs, and this endpoint only reads the feed so POST is refused.
 @login_required
 @require_GET
 def track_feed_api(request):
@@ -427,6 +429,7 @@ def track_feed_api(request):
     Returns:
         JsonResponse: Paginated tracks with metadata and navigation info
     """
+    # Same approved-only feed as the page, with a comment count for the cards
     tracks_qs = _approved_feed_qs().annotate(
         comment_count=Count("comments")
     )

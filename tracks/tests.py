@@ -8,6 +8,7 @@ from accounts.models import Profile
 
 from .models import Track
 
+# Keep file URLs local in tests so nothing talks to S3
 TEST_STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.InMemoryStorage",
@@ -20,6 +21,7 @@ TEST_STORAGES = {
 }
 
 
+# These tests lock in the feed rules: logged in only, approved tracks only
 @override_settings(STORAGES=TEST_STORAGES)
 class TrackFeedApiTests(TestCase):
     def setUp(self):
@@ -31,8 +33,11 @@ class TrackFeedApiTests(TestCase):
         profile.username = "listener"
         profile.display_name = "Listener"
         profile.save()
+        # Keep the cached profile in sync. Login saves it again and
+        # would otherwise wipe the username and display name set above.
         self.user.profile = profile
 
+        # One track per moderation status, so any leak is easy to spot
         self.approved = Track.objects.create(
             title="Approved Track",
             user=self.user,
@@ -52,12 +57,14 @@ class TrackFeedApiTests(TestCase):
             moderation_status="REJECTED",
         )
 
+    # Anonymous users should be sent to login, not handed track data
     def test_anonymous_is_redirected_to_login(self):
         response = self.client.get(reverse("track_feed_api"))
 
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login/", response.url)
 
+    # Pending and rejected tracks must stay out of the API response
     def test_logged_in_user_only_sees_approved_tracks(self):
         self.client.force_login(self.user)
 
@@ -73,6 +80,7 @@ class TrackFeedApiTests(TestCase):
             self.approved.audio_file.url,
         )
 
+    # The API only reads the feed, so POST should be refused
     def test_logged_in_user_post_is_not_allowed(self):
         self.client.force_login(self.user)
 
@@ -80,6 +88,8 @@ class TrackFeedApiTests(TestCase):
 
         self.assertEqual(response.status_code, 405)
 
+    # No audio file, so the form fails and the feed is re-rendered.
+    # Mock the moderation services so tests never call the real APIs.
     def test_upload_error_renders_only_approved_tracks(self):
         self.client.force_login(self.user)
 
