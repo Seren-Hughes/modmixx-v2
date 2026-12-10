@@ -456,6 +456,7 @@ def track_feed_api(request):
                 "slug": t.slug,
                 "description": t.description or "",
                 "audio_url": t.audio_file.url,
+                "audio_mime_type": t.audio_mime_type,
                 "image_url": (
                     t.track_image.url
                     if (t.track_image and t.moderation_status == "APPROVED")

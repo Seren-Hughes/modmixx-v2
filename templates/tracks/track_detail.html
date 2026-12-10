@@ -60,7 +60,7 @@
                            class="w-100"
                            data-track-slug="{{ track.slug }}"
                            aria-label="Play {{ track.title }} by {{ track.user.profile.display_name }}">
-                        <source src="{{ track.audio_file.url }}" type="audio/mpeg">
+                        <source src="{{ track.audio_file.url }}" type="{{ track.audio_mime_type }}">
                     </audio>
                 </div>
                 <!-- Navigation and actions -->

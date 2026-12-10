@@ -106,6 +106,23 @@ class Track(models.Model):
                 self.slug = slug
         super().save(*args, **kwargs)
 
+    @property
+    def audio_mime_type(self):
+        # Templates and the API used to claim every file was audio/mpeg,
+        # so non-mp3 uploads were offered to the browser under the wrong
+        # type. Fall back to mp3 for anything we do not recognise.
+        ext = ""
+        if self.audio_file and self.audio_file.name:
+            ext = os.path.splitext(self.audio_file.name)[1].lstrip(".").lower()
+        return {
+            "mp3": "audio/mpeg",
+            "wav": "audio/wav",
+            "flac": "audio/flac",
+            "ogg": "audio/ogg",
+            "m4a": "audio/mp4",
+            "aac": "audio/aac",
+        }.get(ext, "audio/mpeg")
+
     def get_audio_filename(self):
         """Return just the filename without path."""
         if self.audio_file:

@@ -95,6 +95,10 @@ function buildCard(t) {
   const commentCount = t.comment_count || 0;
   const commentText = (commentCount === 0) ? 'No comments yet' : (commentCount === 1) ? '1 comment' : `${commentCount} comments`;
 
+  // Cached API responses from before audio_mime_type existed have no
+  // type to offer, so fall back to mp3 there instead of an empty type.
+  const audioMimeType = t.audio_mime_type || 'audio/mpeg';
+
   return `
     <div class="card mb-3" data-track-slug="${t.slug}">
       <div class="card-body">
@@ -122,7 +126,7 @@ function buildCard(t) {
               <audio controls preload="metadata" class="w-100"
                      data-track-slug="${t.slug}"
                      aria-label="Play ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}">
-                <source src="${t.audio_url}" type="audio/mpeg">
+                <source src="${t.audio_url}" type="${audioMimeType}">
               </audio>
               <div class="mt-2">
                 <a href="${t.detail_url}#comments" class="text-decoration-none text-muted">
