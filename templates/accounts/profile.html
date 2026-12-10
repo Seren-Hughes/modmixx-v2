@@ -49,7 +49,7 @@
                 </div>
             {% endif %}
             <!-- Profile Picture Moderation Status Messages -->
-            {% if user.profile.moderation_status == "PENDING" %}
+            {% if is_owner and profile.moderation_status == "PENDING" %}
                 <div class="alert alert-info d-flex align-items-center mt-3">
                     <i class="fas fa-clock me-2"></i>
                     <div>
@@ -58,7 +58,7 @@
                         <small>Your profile picture is being reviewed. Others see a default avatar until approved.</small>
                     </div>
                 </div>
-            {% elif user.profile.moderation_status == "REJECTED" %}
+            {% elif is_owner and profile.moderation_status == "REJECTED" %}
                 <div class="alert alert-warning d-flex align-items-center mt-3">
                     <i class="fas fa-exclamation-triangle me-2"></i>
                     <div>
