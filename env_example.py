@@ -40,14 +40,10 @@ os.environ.setdefault("OPENAI_API_KEY", "your-openai-api-key")
 # Optional; settings defaults this to omni-moderation-latest
 os.environ.setdefault("OPENAI_MODERATION_MODEL", "omni-moderation-latest")
 
-# AWS Rekognition Configuration
+# Image Moderation Configuration
 # Default fallback in settings
 os.environ.setdefault("AWS_REGION", "eu-west-1")
 os.environ.setdefault("IMAGE_MODERATION_ENABLED", "true")  # true/false
-# Confidence threshold (0-100)
-os.environ.setdefault("REKOG_MIN_CONFIDENCE", "80")
-os.environ.setdefault("REKOGNITION_ACCESS_KEY", "your-rekognition-access-key")
-os.environ.setdefault("REKOGNITION_SECRET", "your-rekognition-secret")
 
 # reCAPTCHA Configuration
 os.environ.setdefault("RECAPTCHA_PUBLIC_KEY", "your-recaptcha-public-key")
