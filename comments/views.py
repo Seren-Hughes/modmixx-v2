@@ -151,6 +151,22 @@ def post_comment(request):
         comment = form.save(commit=False)
         comment.track = track
         comment.user = request.user
+        # The form already restricts parents, but check again against the
+        # track loaded here so a bad parent can never reach the database.
+        parent = comment.parent
+        if parent is not None and (
+            parent.deleted or parent.track_id != track.id
+        ):
+            errors = {
+                "parent": [
+                    "You can only reply to a comment on the same track."
+                ]
+            }
+            if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+                return JsonResponse(
+                    {"success": False, "errors": errors}, status=400
+                )
+            return redirect("track_detail", slug=track.slug)
         comment.save()
 
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":

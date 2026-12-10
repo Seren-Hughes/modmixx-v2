@@ -16,6 +16,46 @@ class CommentForm(forms.ModelForm):
         widget=forms.HiddenInput,
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A reply belongs to a thread on one track, so parent choices are
+        # limited to comments that are not deleted and sit on that track.
+        # The track comes from the comment being edited, or from the
+        # hidden track field posted with a new reply.
+        queryset = Comment.objects.filter(deleted=False)
+        track_id = self._track_id()
+        if track_id is not None:
+            queryset = queryset.filter(track_id=track_id)
+        self.fields["parent"].queryset = queryset
+
+    def _track_id(self):
+        """Work out which track this comment is for, if known."""
+        if self.instance and self.instance.pk and self.instance.track_id:
+            return self.instance.track_id
+        # Track is posted alongside the form but is not a form field.
+        track_id = self.data.get("track") if self.data else None
+        try:
+            return int(track_id)
+        except (TypeError, ValueError):
+            return None
+
+    def clean_parent(self):
+        parent = self.cleaned_data.get("parent")
+        if parent is None:
+            return parent
+        # If the track was not known above, the queryset could not filter
+        # by it. Reject here rather than attach the reply to a guess.
+        track_id = self._track_id()
+        if (
+            parent.deleted
+            or track_id is None
+            or parent.track_id != track_id
+        ):
+            raise ValidationError(
+                "You can only reply to a comment on the same track."
+            )
+        return parent
+
     class Meta:
         model = Comment
         fields = ["content", "parent"]
@@ -36,6 +76,10 @@ class CommentForm(forms.ModelForm):
         Blocks comments with toxicity score above 0.7 threshold.
         """
         content = self.cleaned_data.get("content")
+        # Tags stay in the stored text on purpose. Templates escape
+        # comment content and the edit script sets textContent, so markup
+        # displays as inert text. Stripping it here would mangle comments
+        # that only mention markup in passing.
         if content:
             try:
                 # Check content toxicity using Perspective API
