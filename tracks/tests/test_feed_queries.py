@@ -2,7 +2,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -102,6 +102,25 @@ class FeedQueryTests(TestCase):
         self.assertContains(detail, "[deleted comment]")
         self.assertContains(detail, "Visible reply")
 
+    def test_feed_api_returns_audio_mime_type(self):
+        self.client.force_login(self.user)
+
+        api = self.client.get(reverse("track_feed_api"))
+        api_track = next(
+            track
+            for track in api.json()["tracks"]
+            if track["slug"] == self.track.slug
+        )
+        self.assertEqual(api_track["audio_mime_type"], "audio/wav")
+
+        # The server-rendered pages offer the player the same type
+        feed = self.client.get(reverse("track_feed"))
+        self.assertContains(feed, 'type="audio/wav"')
+        detail = self.client.get(
+            reverse("track_detail", kwargs={"slug": self.track.slug})
+        )
+        self.assertContains(detail, 'type="audio/wav"')
+
     def test_feed_query_count_does_not_grow_per_track(self):
         self.client.force_login(self.user)
 
@@ -154,3 +173,31 @@ class FeedQueryTests(TestCase):
         self.assertLessEqual(
             len(after.captured_queries), len(baseline.captured_queries) + 2
         )
+
+
+class AudioMimeTypeTests(SimpleTestCase):
+    # The browser is told the type from the file extension, so every
+    # upload format the form accepts needs its own entry here.
+    def test_mime_type_follows_file_extension(self):
+        cases = {
+            "tracks/clip.mp3": "audio/mpeg",
+            "tracks/clip.wav": "audio/wav",
+            "tracks/clip.FLAC": "audio/flac",
+            "tracks/clip.ogg": "audio/ogg",
+            "tracks/clip.m4a": "audio/mp4",
+            "tracks/clip.aac": "audio/aac",
+        }
+        for filename, expected in cases.items():
+            with self.subTest(filename=filename):
+                track = Track(title="Clip", audio_file=filename)
+                self.assertEqual(track.audio_mime_type, expected)
+
+    # Anything unrecognised, including no file at all, keeps the mp3
+    # default the players always used to assume.
+    def test_unknown_extension_falls_back_to_mpeg(self):
+        track = Track(title="Clip", audio_file="tracks/clip.xyz")
+        self.assertEqual(track.audio_mime_type, "audio/mpeg")
+
+    def test_missing_file_falls_back_to_mpeg(self):
+        track = Track(title="Clip")
+        self.assertEqual(track.audio_mime_type, "audio/mpeg")
