@@ -25,8 +25,13 @@ def get_toxicity_score(text):
         "languages": ["en"],
         "requestedAttributes": {"TOXICITY": {}},
     }
+    # Timeout so a slow Perspective API cannot hang form validation
+    # forever. The keyed URL must never be logged: exception messages
+    # from requests can contain it.
     response = requests.post(
-        f"{PERSPECTIVE_API_URL}?key={PERSPECTIVE_API_KEY}", json=data
+        f"{PERSPECTIVE_API_URL}?key={PERSPECTIVE_API_KEY}",
+        json=data,
+        timeout=5,
     )
     response.raise_for_status()
     result = response.json()

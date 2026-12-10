@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 
@@ -16,6 +17,8 @@ from core.utils import get_toxicity_score
 
 from .models import Track
 from .services.moderation import scan_image_bytes
+
+logger = logging.getLogger(__name__)
 
 
 class TrackUploadForm(forms.ModelForm):
@@ -371,9 +374,12 @@ class TrackUploadForm(forms.ModelForm):
             except ValidationError:
                 raise  # Re-raise validation errors
             except Exception as e:
-                # Log API errors but allow track if moderation service fails
-                print(f"Perspective API error for title: {e}")
-                pass
+                # Fail open, but log only the exception type. The full
+                # message can contain the keyed Perspective URL.
+                logger.warning(
+                    "Perspective API error for title: %s",
+                    type(e).__name__,
+                )
 
             # Length validation
             if len(title) < 2:
@@ -458,9 +464,12 @@ class TrackUploadForm(forms.ModelForm):
             except ValidationError:
                 raise  # Re-raise validation errors
             except Exception as e:
-                # Log API errors but allow track if moderation service fails
-                print(f"Perspective API error for description: {e}")
-                pass
+                # Fail open, but log only the exception type. The full
+                # message can contain the keyed Perspective URL.
+                logger.warning(
+                    "Perspective API error for description: %s",
+                    type(e).__name__,
+                )
 
             # HTML tag detection - prevents XSS through markup injection
             if re.search(r"<[^>]*>", description):
