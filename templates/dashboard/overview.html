@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Dashboard | modmixx{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="dashboard">
+        <header class="dashboard-header">
+            <h1 class="dashboard-title">Dashboard</h1>
+            <p class="lead text-muted">What needs attention on modmixx right now.</p>
+            <p>
+                <a class="btn btn-outline-secondary" href="{% url 'admin:index' %}">Open Django admin</a>
+            </p>
+        </header>
+        <section aria-label="Site counts">
+            <div class="row">
+                <div class="col-12 col-sm-6 col-lg-3 mb-3">
+                    <div class="dashboard-card dashboard-card--pending">
+                        <p class="dashboard-count">{{ pending_track_count }}</p>
+                        <h2 class="dashboard-card-title">Tracks awaiting moderation</h2>
+                        <a href="{% url 'admin:tracks_track_changelist' %}?moderation_status__exact=PENDING">Review pending tracks in Django admin</a>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 mb-3">
+                    <div class="dashboard-card dashboard-card--pending">
+                        <p class="dashboard-count">{{ pending_profile_count }}</p>
+                        <h2 class="dashboard-card-title">Profiles awaiting moderation</h2>
+                        <a href="{% url 'admin:accounts_profile_changelist' %}?moderation_status__exact=PENDING">Review pending profiles in Django admin</a>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 mb-3">
+                    <div class="dashboard-card">
+                        <p class="dashboard-count">{{ total_track_count }}</p>
+                        <h2 class="dashboard-card-title">Total tracks</h2>
+                        <a href="{% url 'admin:tracks_track_changelist' %}">View all tracks in Django admin</a>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-lg-3 mb-3">
+                    <div class="dashboard-card">
+                        <p class="dashboard-count">{{ total_user_count }}</p>
+                        <h2 class="dashboard-card-title">Total users</h2>
+                        <a href="{% url 'admin:accounts_customuser_changelist' %}">View all users in Django admin</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <div class="row">
+            <section class="col-lg-6 mb-4" aria-labelledby="recent-tracks-heading">
+                <h2 id="recent-tracks-heading" class="dashboard-section-title">Recent tracks</h2>
+                {% if recent_tracks %}
+                    <ul class="list-group dashboard-list">
+                        {% for track in recent_tracks %}
+                            <li class="list-group-item dashboard-list-item">
+                                <a href="{% url 'track_detail' track.slug %}">{{ track.title }}</a>
+                                <span class="badge text-bg-secondary">{{ track.get_moderation_status_display }}</span>
+                                <div class="dashboard-meta">
+                                    by {{ track.user.profile.display_name|default:track.user.profile.username|default:track.user.email }}
+                                    &middot; {{ track.created_at|date:"j M Y" }}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted">No tracks yet.</p>
+                {% endif %}
+                <p class="mt-3">
+                    <a href="{% url 'admin:tracks_track_changelist' %}">View all tracks in Django admin</a>
+                </p>
+            </section>
+            <section class="col-lg-6 mb-4" aria-labelledby="recent-comments-heading">
+                <h2 id="recent-comments-heading" class="dashboard-section-title">Recent comments</h2>
+                {% if recent_comments %}
+                    <ul class="list-group dashboard-list">
+                        {% for comment in recent_comments %}
+                            <li class="list-group-item dashboard-list-item">
+                                <p class="dashboard-comment">{{ comment.content|truncatechars:140 }}</p>
+                                <div class="dashboard-meta">
+                                    by {{ comment.user.profile.display_name|default:comment.user.profile.username|default:comment.user.email }}
+                                    on
+                                    <a href="{% url 'track_detail' comment.track.slug %}">{{ comment.track.title }}</a>
+                                    &middot; {{ comment.created_at|date:"j M Y" }}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted">No comments yet.</p>
+                {% endif %}
+                <p class="mt-3">
+                    <a href="{% url 'admin:comments_comment_changelist' %}">View all comments in Django admin</a>
+                </p>
+            </section>
+        </div>
+    </div>
+{% endblock %}
