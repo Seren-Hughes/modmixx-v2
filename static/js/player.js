@@ -26,11 +26,24 @@
   cached per track. Playback and waveform decoding never share a path,
   so a decode failure cannot mute or stall a track.
 
-  The AudioContext/MediaElementSource pair is still created lazily by
-  ensureAnalysis(), purely as the hook the spectrogram (#28) work will
-  build on. It only runs for same-origin media, is cached per element,
-  and any failure leaves direct element playback untouched: nothing in
-  here sits between the element and the speakers.
+  The spectrogram (#28) is the one place that does route playback
+  through Web Audio, because an AnalyserNode can only read samples
+  from a MediaElementSource. To dodge the CORS silence above, the
+  first spectrogram toggle for a player fetches the same-origin
+  stream as a blob, points the element at that blob URL, then builds
+  element -> AnalyserNode -> GainNode (unity) -> destination. A
+  MediaElementSource can only be created once per element, and once
+  it exists the element's output is the graph's output, so a routed
+  element keeps its blob src and its pass-through gain for its
+  lifetime: toggling the spectrogram off only hides the canvas and
+  stops its rAF loop. The blob URL is revoked and the graph
+  disconnected only when the element leaves the DOM. Changing track
+  here is pauseOthers(), whose pause handler stops the loop; the
+  shared AudioContext is suspended on pagehide rather than closed,
+  because closing it would strand every element's one-and-only
+  source. If fetching the blob or building the graph fails before a
+  source exists, the element's original src is restored and direct
+  playback carries on without a spectrogram.
 */
 (function() {
   'use strict';
@@ -45,6 +58,15 @@
   let analysisContext = null;
   let analysisDisabled = false;
   const analysisSources = new window.WeakMap();
+  const analysisGraphs = new window.WeakMap(); // audio -> { context, source, gain, analyser }
+
+  // Spectrogram players that have been enhanced, for the page-level
+  // cleanup below: stop() cancels a player's rAF loop, teardown()
+  // additionally disconnects its graph and revokes its blob URL. A
+  // single MutationObserver watches for routed roots leaving the DOM
+  // (teardown), instead of one observer per player.
+  const spectrogramEntries = new Set();
+  let spectrogramObserver = null;
 
   // Waveform peaks, cached by stream URL so each track is fetched and
   // decoded once per page however often it is (re-)rendered. The cache
@@ -52,6 +74,48 @@
   // share a single fetch; failures are evicted so a later play retries.
   const peaksCache = new window.Map();
   const WAVEFORM_PEAKS = 120;
+
+  // Spectrogram rendering: log-spaced frequency bands (bass at the
+  // bottom) scrolling over the last SPECTROGRAM_WINDOW_SECONDS of
+  // audio, newest column at the right-hand playhead. Frames are
+  // throttled to SPECTROGRAM_MIN_FRAME_MS (~30fps) so the drawing
+  // cannot starve playback on low-power devices.
+  const SPECTROGRAM_FFT_SIZE = 2048;
+  const SPECTROGRAM_WINDOW_SECONDS = 12;
+  const SPECTROGRAM_MIN_FRAME_MS = 33;
+  const SPECTROGRAM_MIN_FREQ = 20;
+  const SPECTROGRAM_MAX_FREQ = 16000;
+  const SPECTROGRAM_BANDS = 72;
+  const SPECTROGRAM_BACKGROUND = '#0b0618';
+  let spectrogramPalette = null;
+
+  // 256-entry heat palette (dark violet -> magenta -> orange ->
+  // yellow), built once and shared by every player: the values are
+  // analyser bytes, so a lookup table is cheaper than interpolating
+  // a gradient on every column of every frame.
+  function spectrogramColors() {
+    if (spectrogramPalette) return spectrogramPalette;
+    const stops = [
+      [11, 6, 24],
+      [59, 15, 79],
+      [181, 21, 158],
+      [255, 133, 0],
+      [255, 210, 63]
+    ];
+    spectrogramPalette = [];
+    for (let i = 0; i < 256; i++) {
+      const scaled = (i / 255) * (stops.length - 1);
+      const index = Math.min(Math.floor(scaled), stops.length - 2);
+      const fraction = scaled - index;
+      const from = stops[index];
+      const to = stops[index + 1];
+      const r = Math.round(from[0] + (to[0] - from[0]) * fraction);
+      const g = Math.round(from[1] + (to[1] - from[1]) * fraction);
+      const b = Math.round(from[2] + (to[2] - from[2]) * fraction);
+      spectrogramPalette.push(`rgb(${r},${g},${b})`);
+    }
+    return spectrogramPalette;
+  }
 
   function formatTime(seconds) {
     if (!window.Number.isFinite(seconds) || seconds < 0) return '0:00';
@@ -84,48 +148,178 @@
   }
 
   /*
-    Lazily build the Web Audio graph for an element, for analysis only.
-
-    Returns { context, source }, or null when analysis is not available:
-    cross-origin media (the S3 case above), no Web Audio support, or any
-    error while creating the source. Null is the normal production path,
-    so callers must treat it as "carry on without analysis", never as a
-    playback failure. Once a source exists the element's output runs
-    through the graph, which is why it is connected straight to the
-    destination here -- leaving it unconnected would mute the track.
+    Build (once per element) the graph an element's output then runs
+    through for its lifetime: source -> analyser -> gain -> destination.
+    The analyser sits in the chain, not tapped off it, because a node
+    that never reaches the destination may not be rendered at all; the
+    gain is unity, so the chain is a pass-through apart from letting
+    the analyser read samples. Returns { context, source, gain,
+    analyser } or null when Web Audio cannot be used for this element.
+    Null is the normal production path for direct (non-spectrogram)
+    playback of S3 media, so callers treat it as "carry on", never as
+    a playback failure.
   */
-  function ensureAnalysis(audio) {
-    if (analysisDisabled || !audio) return null;
+  function ensureAnalysisGraph(audio) {
+    if (!audio) return null;
+    const cachedGraph = analysisGraphs.get(audio);
+    if (cachedGraph) {
+      if (cachedGraph.context.state === 'suspended') {
+        const resumed = cachedGraph.context.resume();
+        if (resumed && resumed.catch) resumed.catch(function() {});
+      }
+      return cachedGraph;
+    }
+    if (analysisDisabled) return null;
+    let source = null;
+    let analyser = null;
+    let gain = null;
     try {
-      const src = audio.currentSrc || audio.src || '';
-      if (!src) return null;
-      const url = new window.URL(src, window.location.href);
-      // Cross-origin without CORS taints the source to silence, and our
-      // media host sends no CORS headers (see header comment). Skip it;
-      // if CORS is ever enabled on the bucket, this is the check to relax.
-      if (url.origin !== window.location.origin) return null;
-
       const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioContextCtor) {
         analysisDisabled = true;
         return null;
       }
       if (!analysisContext) analysisContext = new AudioContextCtor();
-      if (analysisContext.state === 'suspended') analysisContext.resume();
-
-      let source = analysisSources.get(audio);
-      if (!source) {
-        source = analysisContext.createMediaElementSource(audio);
-        source.connect(analysisContext.destination);
-        analysisSources.set(audio, source);
+      if (analysisContext.state === 'suspended') {
+        const resumed = analysisContext.resume();
+        if (resumed && resumed.catch) resumed.catch(function() {});
       }
-      return { context: analysisContext, source: source };
+      // One MediaElementSource per element, ever: creating a second
+      // throws. The WeakMap cache above is what makes that safe.
+      source = analysisContext.createMediaElementSource(audio);
+      analyser = analysisContext.createAnalyser();
+      analyser.fftSize = SPECTROGRAM_FFT_SIZE;
+      analyser.smoothingTimeConstant = 0.8;
+      analyser.minDecibels = -90;
+      analyser.maxDecibels = -30;
+      gain = analysisContext.createGain();
+      gain.gain.value = 1;
+      source.connect(analyser);
+      analyser.connect(gain);
+      gain.connect(analysisContext.destination);
+      const graph = { context: analysisContext, source: source, gain: gain, analyser: analyser };
+      analysisGraphs.set(audio, graph);
+      analysisSources.set(audio, graph);
+      return graph;
     } catch {
-      // Creating a second MediaElementSource for an element, or a browser
-      // without Web Audio, must not stop the track from playing.
-      analysisDisabled = true;
+      // A failure here is about this element (a second source, or an
+      // unsupported src), not every element, so it must not disable
+      // analysis page-wide. If a source was created it owns the
+      // element's output now, so the only audible fallback is wiring
+      // it straight to the destination (and caching that, so routing
+      // knows not to restore the CORS-tainted original src, which
+      // through any source is silence); leaving it unconnected would
+      // mute the track just as surely.
+      try {
+        if (analyser) analyser.disconnect();
+      } catch {
+        // Not connected yet; nothing to undo.
+      }
+      try {
+        if (gain) gain.disconnect();
+      } catch {
+        // Not connected yet; nothing to undo.
+      }
+      if (source && analysisContext) {
+        try {
+          source.connect(analysisContext.destination);
+          analysisGraphs.set(audio, {
+            context: analysisContext, source: source, gain: null, analyser: null
+          });
+        } catch {
+          // Already connected; the cached partial graph still marks
+          // this element as routed-through-Web-Audio.
+          analysisGraphs.set(audio, {
+            context: analysisContext, source: source, gain: null, analyser: null
+          });
+        }
+      }
       return null;
     }
+  }
+
+  /*
+    Lazily build the analysis graph for naturally same-origin media.
+    Cross-origin media (the S3 case, see the header comment) returns
+    null without creates: without CORS it would be silence. The
+    spectrogram reaches this graph by first pointing the element at
+    a same-origin blob URL (routeSpectrogram in bindPlayer), never by
+    relaxing this check. If CORS is ever enabled on the bucket, this
+    is the check to relax.
+  */
+  function ensureAnalysis(audio) {
+    if (analysisDisabled || !audio) return null;
+    if (analysisGraphs.get(audio)) return ensureAnalysisGraph(audio);
+    try {
+      const src = audio.currentSrc || audio.src || '';
+      if (!src) return null;
+      const url = new window.URL(src, window.location.href);
+      if (url.origin !== window.location.origin) return null;
+      return ensureAnalysisGraph(audio);
+    } catch {
+      return null;
+    }
+  }
+
+  // Resolves once the element has metadata for its (new) src. The
+  // timeout keeps a blob the browser cannot decode from hanging the
+  // spectrogram toggle forever; routing treats a rejection like any
+  // other failure and restores the original src.
+  function waitForLoadedMetadata(audio) {
+    return new Promise(function(resolve, reject) {
+      if (audio.readyState >= 1) {
+        resolve();
+        return;
+      }
+      const timer = window.setTimeout(function() {
+        cleanup();
+        reject(new Error('Audio metadata did not load'));
+      }, 15000);
+      function cleanup() {
+        window.clearTimeout(timer);
+        audio.removeEventListener('loadedmetadata', onLoad);
+        audio.removeEventListener('error', onError, true);
+      }
+      function onLoad() {
+        cleanup();
+        resolve();
+      }
+      function onError() {
+        cleanup();
+        reject(new Error('Audio metadata did not load'));
+      }
+      audio.addEventListener('loadedmetadata', onLoad);
+      audio.addEventListener('error', onError, true);
+    });
+  }
+
+  // Page leaving or hiding: stop every spectrogram loop and suspend
+  // the shared context. Suspending, not closing: closing would strand
+  // the sources of any elements still on the page (e.g. restored from
+  // bfcache), and play/ensureAnalysis() resumes it on return.
+  function stopAllSpectrograms() {
+    spectrogramEntries.forEach(function(entry) {
+      entry.stop();
+    });
+    if (analysisContext && analysisContext.state === 'running') {
+      const suspended = analysisContext.suspend();
+      if (suspended && suspended.catch) suspended.catch(function() {});
+    }
+  }
+
+  // One observer for every routed player: a root that is no longer
+  // connected is being discarded (feed cards are appended, never
+  // moved, so removal is the only way this fires), and its graph and
+  // blob URL can finally be released.
+  function ensureSpectrogramObserver() {
+    if (spectrogramObserver || !window.MutationObserver) return;
+    spectrogramObserver = new window.MutationObserver(function() {
+      window.Array.from(spectrogramEntries).forEach(function(entry) {
+        if (!entry.root.isConnected) entry.teardown();
+      });
+    });
+    const target = document.body || document.documentElement;
+    if (target) spectrogramObserver.observe(target, { childList: true, subtree: true });
   }
 
   // Reduce decoded audio to WAVEFORM_PEAKS bucket maxima (0..1), taking
@@ -206,12 +400,38 @@
     const toggleLabel = root.querySelector('[data-player-toggle-label]');
     const waveform = root.querySelector('[data-player-waveform]');
     const waveformCanvas = waveform ? waveform.querySelector('[data-player-waveform-canvas]') : null;
+    const spectrogram = root.querySelector('[data-player-spectrogram]');
+    const spectrogramCanvas = spectrogram ? spectrogram.querySelector('[data-player-spectrogram-canvas]') : null;
+    const spectrogramToggle = root.querySelector('[data-player-spectrogram-toggle]');
     const streamUrl = root.dataset.audioStreamUrl || '';
     const title = root.dataset.trackTitle || 'track';
     let seeking = false;
     let waveformPeaks = null;
     let waveformStarted = false;
     let waveformDragging = false;
+    // Spectrogram state for this player. spectrogramGraph and
+    // spectrogramObjectUrl, once set, are retained until the element
+    // leaves the DOM (see teardownSpectrogram): a routed element
+    // cannot go back to direct playback, so its blob must stay alive
+    // for it to remain audible. Only tracks the user actually toggles
+    // a spectrogram on for ever hold a blob.
+    let spectrogramEnabled = false;
+    let spectrogramGraph = null;
+    let spectrogramRouting = null;
+    let spectrogramObjectUrl = null;
+    let spectrogramOriginalSrc = '';
+    let spectrogramData = null;
+    let spectrogramRafId = null;
+    let spectrogramLastFrameAt = 0;
+    let spectrogramLastTime = 0;
+    let spectrogramResizeObserver = null;
+    let spectrogramPlayheadColor = '#F82170';
+    const spectrogramHistory = spectrogramCanvas ? document.createElement('canvas') : null;
+    const spectrogramEntry = {
+      root: root,
+      stop: stopSpectrogramLoop,
+      teardown: teardownSpectrogram
+    };
 
     root.dataset.playerBound = '1';
     root.classList.add('is-enhanced');
@@ -328,6 +548,334 @@
       syncTimes();
     }
 
+    // --- Spectrogram -------------------------------------------------
+    // The history is kept on an offscreen canvas at device-pixel
+    // size: each throttled frame shifts it left by the number of
+    // pixels the playhead advanced and draws one new frequency
+    // column at the right edge, then copies it to the visible canvas
+    // and draws the playhead over the top (so the playhead is not
+    // smeared into the history as it scrolls). Shifting is a single
+    // drawImage; the only per-pixel-per-frame work is one column.
+
+    function spectrogramSupported() {
+      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      return !!(spectrogram && spectrogramCanvas && streamUrl && window.fetch &&
+        AudioContextCtor && window.URL && window.URL.createObjectURL);
+    }
+
+    function clearSpectrogramHistory() {
+      if (!spectrogramHistory || !spectrogramHistory.width || !spectrogramHistory.height) return;
+      const ctx = spectrogramHistory.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = SPECTROGRAM_BACKGROUND;
+      ctx.fillRect(0, 0, spectrogramHistory.width, spectrogramHistory.height);
+    }
+
+    // Match both canvases to the container at device pixels, as
+    // drawWaveform() does. A resize discards the history: columns at
+    // the old pixel size cannot be stretched onto the new one
+    // without blurring the frequency axis.
+    function sizeSpectrogram() {
+      if (!spectrogram || !spectrogramCanvas || !spectrogramHistory) return false;
+      const width = spectrogram.clientWidth;
+      const height = spectrogram.clientHeight;
+      if (!width || !height) return false;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(height * ratio);
+      if (spectrogramCanvas.width !== pixelWidth || spectrogramCanvas.height !== pixelHeight) {
+        spectrogramCanvas.width = pixelWidth;
+        spectrogramCanvas.height = pixelHeight;
+        spectrogramHistory.width = pixelWidth;
+        spectrogramHistory.height = pixelHeight;
+        clearSpectrogramHistory();
+        const styles = window.getComputedStyle(spectrogram);
+        spectrogramPlayheadColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
+      }
+      return true;
+    }
+
+    function drawSpectrogramFrame() {
+      if (!spectrogramCanvas || !spectrogramHistory) return;
+      if (!sizeSpectrogram()) return;
+      const ctx = spectrogramCanvas.getContext('2d');
+      if (!ctx) return;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(spectrogramHistory, 0, 0);
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const lineWidth = Math.max(1, Math.round(2 * ratio));
+      ctx.fillStyle = spectrogramPlayheadColor;
+      ctx.fillRect(spectrogramCanvas.width - lineWidth, 0, lineWidth, spectrogramCanvas.height);
+    }
+
+    function pushSpectrogramColumn() {
+      if (!spectrogramGraph || !spectrogramGraph.analyser || !spectrogramData) return;
+      if (!sizeSpectrogram()) return;
+      const historyCtx = spectrogramHistory.getContext('2d');
+      if (!historyCtx) return;
+      const pixelWidth = spectrogramHistory.width;
+      const pixelHeight = spectrogramHistory.height;
+      if (!pixelWidth || !pixelHeight) return;
+      spectrogramGraph.analyser.getByteFrequencyData(spectrogramData);
+      const current = audio.currentTime || 0;
+      let elapsed = current - spectrogramLastTime;
+      if (elapsed < -0.05 || elapsed > 1) {
+        // A seek, restart or stall: the old columns belong to another
+        // point in the track. Drop them rather than drawing a smear
+        // across the gap; new columns start at the playhead.
+        clearSpectrogramHistory();
+        elapsed = 0;
+      }
+      let dx = Math.round(elapsed * (pixelWidth / SPECTROGRAM_WINDOW_SECONDS));
+      if (dx < 1) dx = 1;
+      if (dx > pixelWidth) dx = pixelWidth;
+      historyCtx.setTransform(1, 0, 0, 1, 0, 0);
+      if (dx >= pixelWidth) {
+        clearSpectrogramHistory();
+      } else {
+        historyCtx.drawImage(spectrogramHistory, -dx, 0);
+      }
+      historyCtx.fillStyle = SPECTROGRAM_BACKGROUND;
+      historyCtx.fillRect(pixelWidth - dx, 0, dx, pixelHeight);
+      const palette = spectrogramColors();
+      const sampleRate = spectrogramGraph.context.sampleRate || 44100;
+      const maxFreq = Math.min(SPECTROGRAM_MAX_FREQ, sampleRate / 2);
+      const bandHeight = pixelHeight / SPECTROGRAM_BANDS;
+      for (let band = 0; band < SPECTROGRAM_BANDS; band++) {
+        // band 0 is the lowest frequencies (bottom row); rows are
+        // painted top-down over the column, so flip the axis.
+        const t = band / (SPECTROGRAM_BANDS - 1);
+        const freq = SPECTROGRAM_MIN_FREQ * Math.pow(maxFreq / SPECTROGRAM_MIN_FREQ, t);
+        let bin = Math.floor(freq * SPECTROGRAM_FFT_SIZE / sampleRate);
+        if (bin < 1) bin = 1;
+        if (bin >= spectrogramData.length) bin = spectrogramData.length - 1;
+        historyCtx.fillStyle = palette[spectrogramData[bin] || 0];
+        const y = pixelHeight - (band + 1) * bandHeight;
+        historyCtx.fillRect(pixelWidth - dx, y, dx, bandHeight + 1);
+      }
+      spectrogramLastTime = current;
+    }
+
+    function spectrogramFrame(timestamp) {
+      spectrogramRafId = null;
+      if (!spectrogramEnabled || !spectrogramGraph || !spectrogramGraph.analyser) return;
+      if (audio.paused || audio.ended) return; // the play handler restarts the loop
+      if (!spectrogramLastFrameAt || timestamp - spectrogramLastFrameAt >= SPECTROGRAM_MIN_FRAME_MS) {
+        spectrogramLastFrameAt = timestamp;
+        pushSpectrogramColumn();
+        drawSpectrogramFrame();
+      }
+      spectrogramRafId = window.requestAnimationFrame(spectrogramFrame);
+    }
+
+    function startSpectrogramLoop() {
+      if (spectrogramRafId !== null || !spectrogramEnabled || !spectrogramGraph || !spectrogramGraph.analyser) return;
+      spectrogramLastFrameAt = 0;
+      spectrogramLastTime = audio.currentTime || 0;
+      spectrogramRafId = window.requestAnimationFrame(spectrogramFrame);
+    }
+
+    function stopSpectrogramLoop() {
+      if (spectrogramRafId !== null) {
+        window.cancelAnimationFrame(spectrogramRafId);
+        spectrogramRafId = null;
+      }
+      spectrogramLastFrameAt = 0;
+    }
+
+    function setSpectrogramToggle(on) {
+      if (!spectrogramToggle) return;
+      spectrogramToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      spectrogramToggle.setAttribute('aria-label', `${on ? 'Hide' : 'Show'} spectrogram for ${title}`);
+    }
+
+    // Toggle off is deliberately shallow: hide the canvas and stop
+    // the loop, but keep the blob src and the pass-through graph (see
+    // the header comment on why a routed element cannot go back).
+    // Playback continues through the unity gain either way.
+    function hideSpectrogram() {
+      spectrogramEnabled = false;
+      stopSpectrogramLoop();
+      if (spectrogram) spectrogram.hidden = true;
+      setSpectrogramToggle(false);
+    }
+
+    // Full release, used only when this player leaves the DOM: after
+    // that the element is discarded, so disconnecting its graph and
+    // revoking its blob cannot silence anything still playing.
+    function teardownSpectrogram() {
+      stopSpectrogramLoop();
+      if (spectrogramResizeObserver) {
+        spectrogramResizeObserver.disconnect();
+        spectrogramResizeObserver = null;
+      }
+      if (spectrogramGraph) {
+        try {
+          if (spectrogramGraph.analyser) spectrogramGraph.analyser.disconnect();
+          if (spectrogramGraph.gain) spectrogramGraph.gain.disconnect();
+          if (spectrogramGraph.source) spectrogramGraph.source.disconnect();
+        } catch {
+          // A node may already be disconnected; the rest still go.
+        }
+        spectrogramGraph = null;
+      }
+      analysisGraphs.delete(audio);
+      analysisSources.delete(audio);
+      spectrogramData = null;
+      spectrogramRouting = null;
+      if (spectrogramObjectUrl) {
+        window.URL.revokeObjectURL(spectrogramObjectUrl);
+        spectrogramObjectUrl = null;
+      }
+      spectrogramEnabled = false;
+      spectrogramEntries.delete(spectrogramEntry);
+    }
+
+    function ensureSpectrogramResizeObserver() {
+      if (spectrogramResizeObserver || !spectrogram || !('ResizeObserver' in window)) return;
+      spectrogramResizeObserver = new window.ResizeObserver(function() {
+        drawSpectrogramFrame();
+      });
+      spectrogramResizeObserver.observe(spectrogram);
+    }
+
+    // Point the element at a same-origin blob of the stream and
+    // build its analysis graph on that. The graph is created only
+    // after metadata loads for the blob src, so the element never
+    // plays a frame through a source built on the cross-origin S3
+    // media. Position and playing state are saved across the swap
+    // and restored once the graph is in place. Any failure before a
+    // graph exists restores the original src and rethrows: direct
+    // playback is untouched, only the spectrogram is unavailable.
+    function routeSpectrogram() {
+      if (spectrogramGraph) return Promise.resolve(spectrogramGraph);
+      if (spectrogramRouting) return spectrogramRouting;
+      const wasPlaying = !audio.paused && !audio.ended;
+      const savedTime = audio.currentTime || 0;
+      spectrogramRouting = (async function() {
+        let objectUrl = '';
+        let swapped = false;
+        try {
+          const response = await window.fetch(streamUrl);
+          if (!response.ok) throw new Error(`Audio stream request failed: ${response.status}`);
+          const blob = await response.blob();
+          if (!spectrogramEnabled) return null; // toggled off mid-fetch: nothing swapped yet
+          const sourceElement = audio.querySelector('source');
+          spectrogramOriginalSrc = audio.currentSrc || (sourceElement ? sourceElement.src : '') || audio.src || '';
+          objectUrl = window.URL.createObjectURL(blob);
+          audio.src = objectUrl;
+          swapped = true;
+          await waitForLoadedMetadata(audio);
+          const graph = ensureAnalysisGraph(audio);
+          if (!graph || !graph.analyser) throw new Error('Spectrogram graph is not available here');
+          spectrogramGraph = graph;
+          spectrogramObjectUrl = objectUrl;
+          spectrogramData = new window.Uint8Array(graph.analyser.frequencyBinCount);
+          if (window.Number.isFinite(audio.duration) && savedTime > 0) {
+            try {
+              audio.currentTime = Math.min(savedTime, audio.duration);
+            } catch {
+              // Seeking to the saved position is best-effort; starting
+              // from the top beats failing the whole spectrogram.
+            }
+          }
+          spectrogramLastTime = audio.currentTime || 0;
+          if (graph.context.state === 'suspended') {
+            const resumed = graph.context.resume();
+            if (resumed && resumed.catch) resumed.catch(function() {});
+          }
+          // Resume even if the spectrogram was toggled off mid-route:
+          // the src swap paused the element, and leaving it paused
+          // would silently stop a track the user only asked to hide
+          // a canvas on. The graph is a pass-through either way.
+          if (wasPlaying) {
+            pauseOthers(audio);
+            const attempt = audio.play();
+            if (attempt && attempt.catch) {
+              attempt.catch(function(err) {
+                if (err && err.name === 'AbortError') return;
+                if (err && err.name === 'NotAllowedError') {
+                  announce(announcer, `Press Play to continue ${title}`);
+                } else {
+                  showError();
+                }
+              });
+            }
+          }
+          return graph;
+        } catch (error) {
+          // Restore the original src only when no source was created
+          // for this element: with one, the element's output is the
+          // graph's, and the S3 src through it would be silence.
+          if (swapped && objectUrl && !spectrogramObjectUrl && analysisGraphs.get(audio)) {
+            // A partial graph exists (see ensureAnalysisGraph): the
+            // element stays on its blob through it, so keep the URL
+            // reference for teardown to revoke.
+            spectrogramObjectUrl = objectUrl;
+          }
+          if (swapped && !spectrogramGraph && !analysisGraphs.get(audio)) {
+            if (objectUrl) window.URL.revokeObjectURL(objectUrl);
+            if (spectrogramOriginalSrc) {
+              audio.src = spectrogramOriginalSrc;
+            } else {
+              audio.removeAttribute('src');
+            }
+            waitForLoadedMetadata(audio).then(function() {
+              if (window.Number.isFinite(audio.duration) && savedTime > 0) {
+                try {
+                  audio.currentTime = Math.min(savedTime, audio.duration);
+                } catch {
+                  // Best-effort position restore, as above.
+                }
+              }
+              if (wasPlaying) {
+                const attempt = audio.play();
+                if (attempt && attempt.catch) {
+                  attempt.catch(function() {});
+                }
+              }
+            }).catch(function() {});
+          }
+          throw error;
+        } finally {
+          spectrogramRouting = null;
+        }
+      })();
+      return spectrogramRouting;
+    }
+
+    async function enableSpectrogram() {
+      spectrogramEnabled = true;
+      setSpectrogramToggle(true);
+      if (spectrogram) spectrogram.hidden = false;
+      if (!spectrogramSupported()) {
+        hideSpectrogram();
+        announce(announcer, `Spectrogram is not available for ${title} in this browser`);
+        return;
+      }
+      sizeSpectrogram();
+      drawSpectrogramFrame();
+      try {
+        const graph = await routeSpectrogram();
+        if (!spectrogramEnabled) return; // toggled off while routing
+        if (!graph) {
+          hideSpectrogram();
+          announce(announcer, `Spectrogram is not available for ${title}`);
+          return;
+        }
+        ensureSpectrogramResizeObserver();
+        spectrogramLastTime = audio.currentTime || 0;
+        clearSpectrogramHistory();
+        drawSpectrogramFrame();
+        if (!audio.paused && !audio.ended) startSpectrogramLoop();
+        announce(announcer, `Spectrogram on for ${title}`);
+      } catch {
+        if (!spectrogramEnabled) return;
+        hideSpectrogram();
+        announce(announcer, `Spectrogram is not available for ${title}`);
+      }
+    }
+
     function syncToggle() {
       const playing = !audio.paused && !audio.ended;
       root.classList.toggle('is-playing', playing);
@@ -394,6 +942,7 @@
       pauseOthers(audio);
       ensureAnalysis(audio);
       ensureWaveform();
+      if (spectrogramEnabled && spectrogramGraph) startSpectrogramLoop();
       hideError();
       syncToggle();
       announce(announcer, `Playing ${title}`);
@@ -404,10 +953,15 @@
     // above announces deliberate pauses.
     audio.addEventListener('pause', function() {
       if (activeAudio === audio) activeAudio = null;
+      // Pausing (including pauseOthers() switching tracks) freezes
+      // the spectrogram on its last frame; the play handler restarts
+      // the loop, so no rAF burns while nothing is playing.
+      stopSpectrogramLoop();
       syncToggle();
     });
 
     audio.addEventListener('ended', function() {
+      stopSpectrogramLoop();
       syncToggle();
       syncTimes();
       announce(announcer, `Finished ${title}`);
@@ -422,6 +976,15 @@
 
     audio.addEventListener('loadedmetadata', syncTimes);
     audio.addEventListener('durationchange', syncTimes);
+    // A seek while the spectrogram is up (slider, waveform drag, or
+    // the route restore) invalidates the scrolled columns: clear
+    // them here rather than only catching the jump on the next frame.
+    audio.addEventListener('seeked', function() {
+      if (!spectrogramEnabled) return;
+      spectrogramLastTime = audio.currentTime || 0;
+      clearSpectrogramHistory();
+      drawSpectrogramFrame();
+    });
     audio.addEventListener('timeupdate', function() {
       if (!seeking) syncTimes();
     });
@@ -470,6 +1033,17 @@
         audio.playbackRate = next;
         syncRate();
         announce(announcer, `Playback speed ${next}x`);
+      });
+    }
+
+    if (spectrogramToggle) {
+      spectrogramToggle.addEventListener('click', function() {
+        if (spectrogramEnabled) {
+          hideSpectrogram();
+          announce(announcer, `Spectrogram off for ${title}`);
+        } else {
+          enableSpectrogram();
+        }
       });
     }
 
@@ -533,6 +1107,15 @@
       }
     }
 
+    // Register for page-level cleanup (rAF stop on pagehide, graph
+    // teardown when this root leaves the DOM) from the first moment
+    // the player is bound; teardown is a no-op until a spectrogram
+    // has actually been routed for this element.
+    if (spectrogram && spectrogramCanvas) {
+      spectrogramEntries.add(spectrogramEntry);
+      ensureSpectrogramObserver();
+    }
+
     syncToggle();
     syncTimes();
     syncMute();
@@ -549,21 +1132,35 @@
     }
   }
 
-  // Internal hook for later analysis work (#28 spectrogram):
-  // getAnalysisContext(audio) returns the shared { context, source }
-  // pair from ensureAnalysis(), or null when Web Audio cannot be used
-  // for that element (the normal case for our S3 media). Callers must
-  // handle null by carrying on without analysis data. The waveform
-  // (#27) does not use this graph: it fetches same-origin stream bytes
-  // and decodes them itself (loadPeaks above), keeping element
-  // playback, waveform peaks and MediaElementSource analysis
-  // independent of each other.
+  // Internal hook for analysis work: getAnalysisContext(audio)
+  // returns the element's { context, source, gain, analyser } graph
+  // (building it for same-origin media via ensureAnalysis()), or null
+  // when Web Audio cannot be used for that element (the normal case
+  // for our S3 media before spectrogram routing). Callers must handle
+  // null by carrying on without analysis data. The waveform (#27)
+  // does not use this graph: it fetches same-origin stream bytes and
+  // decodes them itself (loadPeaks above), keeping waveform peaks
+  // independent of element playback. The spectrogram (#28) is the
+  // graph's consumer, via routeSpectrogram() in bindPlayer.
   window.ModmixxPlayer = {
     bindPlayers: bindPlayers,
     init: bindPlayers,
     getAnalysisContext: ensureAnalysis,
     getActiveAudio: function() { return activeAudio; }
   };
+
+  // Page-level spectrogram cleanup: no rAF loop outlives the page,
+  // and the shared context is suspended (not closed -- closing would
+  // strand routed elements restored from bfcache) when hidden or
+  // unloading. Returning to the page resumes it via play handlers.
+  window.addEventListener('pagehide', stopAllSpectrograms);
+  window.addEventListener('beforeunload', stopAllSpectrograms);
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden) return;
+    spectrogramEntries.forEach(function(entry) {
+      entry.stop();
+    });
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function() { bindPlayers(document); });
