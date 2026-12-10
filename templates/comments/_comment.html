@@ -1,3 +1,4 @@
+{% load approved_images %}
 <div class="card mb-3 ms-{{ level|default:0 }}" data-comment-id="{{ comment.id }}">
     <div class="card-body">
         {% if comment.deleted %}
@@ -9,8 +10,10 @@
                     <!-- User avatar and profile link -->
                     <a href="{% url 'profile' comment.user.profile.username %}"
                        class="text-decoration-none d-flex align-items-center">
-                        {% if comment.user.profile.profile_picture %}
-                            <img src="{{ comment.user.profile.profile_picture.url }}"
+                        {# Only approved avatars show to other users; pending ones show to their owner. #}
+                        {% approved_profile_picture comment.user.profile as avatar_url %}
+                        {% if avatar_url %}
+                            <img src="{{ avatar_url }}"
                                  class="rounded-circle me-3"
                                  alt="{{ comment.user.profile.display_name|default:comment.user.profile.username|escape }}"
                                  style="width: 40px; height: 40px; object-fit: cover">
