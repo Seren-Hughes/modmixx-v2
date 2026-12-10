@@ -219,6 +219,14 @@ body .feed-page,
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
 }
 
+/* ===== COMMENTS ===== */
+
+/* Comment text is set with textContent after an edit, so line breaks in
+   it need CSS rather than <br> tags inserted as HTML. */
+.comment-content {
+    white-space: pre-wrap;
+}
+
 /* --------------------------------------------------- */
 /* ================= MEDIA QUERIES =================== */
 /* --------------------------------------------------- */
