@@ -253,9 +253,11 @@ class ProfileForm(forms.ModelForm):
         self._moderation_failed = False
         self._moderation_allowed = True
         self._moderation_labels = []
+        self._has_new_image = False
 
         # Only validate if a new file is uploaded
         if isinstance(image, (InMemoryUploadedFile, TemporaryUploadedFile)):
+            self._has_new_image = True
             # File size validation (20MB limit)
             if image.size > 20 * 1024 * 1024:
                 raise ValidationError(
@@ -330,10 +332,9 @@ class ProfileForm(forms.ModelForm):
         """
         profile = super().save(commit=False)
 
-        # Set moderation status if image was processed
-        if hasattr(self, "_moderation_failed") or hasattr(
-            self, "_moderation_allowed"
-        ):
+        # Only a new image gets a fresh moderation result. A bio-only
+        # edit must not change the status of the image already on file.
+        if getattr(self, "_has_new_image", False):
             if getattr(self, "_moderation_failed", False):
                 profile.moderation_status = "PENDING"
                 profile.moderation_labels = None
