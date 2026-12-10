@@ -34,12 +34,15 @@ def comment_edit(request, comment_id):
     """
     comment = get_object_or_404(Comment, id=comment_id, user=request.user)
 
-    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
-        # AJAX: Return JSON data, no page refresh
-        # - so it won't interrupt audio playback
-        form = CommentForm(request.POST, instance=comment)
-        if form.is_valid():
-            form.save()
+    # Validate and save first, then pick a response. The non-AJAX path
+    # used to redirect without saving, so edits without JavaScript were lost.
+    form = CommentForm(request.POST, instance=comment)
+    if form.is_valid():
+        comment = form.save()
+
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            # AJAX: Return JSON data, no page refresh
+            # - so it won't interrupt audio playback
             return JsonResponse(
                 {
                     "success": True,
@@ -51,10 +54,13 @@ def comment_edit(request, comment_id):
                     ),
                 }
             )
-        else:
-            return JsonResponse({"success": False, "errors": form.errors})
 
-    # fallback: redirect/reload page
+        return redirect("track_detail", slug=comment.track.slug)
+
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        return JsonResponse({"success": False, "errors": form.errors})
+
+    # Invalid edit: nothing was saved, just reload the track page
     return redirect("track_detail", slug=comment.track.slug)
 
 
