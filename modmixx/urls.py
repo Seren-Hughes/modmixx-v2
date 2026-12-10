@@ -37,4 +37,6 @@ urlpatterns = [
     ),
     # Contact form and admin communication
     path("contact/", include("contact.urls")),
+    # Staff-only dashboard overview
+    path("dashboard/", include("dashboard.urls")),
 ]

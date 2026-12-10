@@ -88,6 +88,7 @@ INSTALLED_APPS = [
     "comments",  # App for managing comments
     "contact",  # App for managing contact forms
     "challenges",  # App for monthly challenges
+    "dashboard",  # Staff-only dashboard overview
     "storages",  # For AWS S3 storage
     "django_recaptcha",  # For reCAPTCHA integration in forms
 ]

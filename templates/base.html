@@ -21,6 +21,7 @@
         <link rel="stylesheet" href="{% static 'css/tracks.css' %}">
         <link rel="stylesheet" href="{% static 'css/profile.css' %}">
         <link rel="stylesheet" href="{% static 'css/player.css' %}">
+        {% block extra_css %}{% endblock %}
         <title>
             {% block title %}modmixx{% endblock %}
         </title>
@@ -68,6 +69,13 @@
                                    href="{% url 'profile' user.profile.username %}"
                                    {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>
                                     Profile
+                                </a>
+                            {% endif %}
+                            {% if user.is_staff %}
+                                <a class="nav-link"
+                                   href="{% url 'dashboard:overview' %}"
+                                   {% if request.resolver_match.namespace == 'dashboard' %}aria-current="page"{% endif %}>
+                                    Dashboard
                                 </a>
                             {% endif %}
                             <form method="post" action="{% url 'account_logout' %}" class="d-inline">
