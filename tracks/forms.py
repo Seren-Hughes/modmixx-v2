@@ -201,6 +201,8 @@ class TrackUploadForm(forms.ModelForm):
         audio_file (File): The audio file - MP3, WAV, FLAC, M4A, AAC, or OGG.
         track_image (File): Optional cover image - JPG, PNG, or WebP format.
         challenge (MonthlyChallenge): Optional monthly challenge entry.
+        feedback_wanted (bool): Whether the uploader is asking other
+            members for constructive feedback on this track.
 
     Validation:
         - Audio files: Content-type verification, size limits,
@@ -250,6 +252,18 @@ class TrackUploadForm(forms.ModelForm):
         widget=forms.Select(attrs={"class": "form-control"}),
     )
 
+    # Mirrors the boolean default on the model: an unticked box is a
+    # valid "no", which is what lets editing clear the flag again.
+    feedback_wanted = forms.BooleanField(
+        required=False,
+        label="Feedback Wanted",
+        help_text=(
+            "Tick this if you would like other members to leave "
+            "constructive feedback on your track."
+        ),
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+
     class Meta:
         model = Track
         fields = [
@@ -258,6 +272,7 @@ class TrackUploadForm(forms.ModelForm):
             "audio_file",
             "track_image",
             "challenge",
+            "feedback_wanted",
         ]
         widgets = {
             "title": forms.TextInput(

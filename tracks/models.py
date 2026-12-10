@@ -20,6 +20,8 @@ class Track(models.Model):
         user (ForeignKey): The user who uploaded the track.
         challenge (ForeignKey): The monthly challenge this track was
             entered for, if any.
+        feedback_wanted (bool): Whether the uploader is asking other
+            members for constructive feedback on this track.
         created_at (DateTimeField): Timestamp when the track was created.
         updated_at (DateTimeField): Timestamp when the track was last updated.
     Methods:
@@ -57,6 +59,11 @@ class Track(models.Model):
         null=True,
         blank=True,
     )
+
+    # A plain boolean rather than a tag list: the upload form offers
+    # one "Feedback Wanted" checkbox, and the feed only ever needs to
+    # separate tracks asking for feedback from those that are not.
+    feedback_wanted = models.BooleanField(default=False)
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
