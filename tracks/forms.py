@@ -87,6 +87,30 @@ _MIME_FAMILIES = {
     "audio/aac": "aac",
 }
 
+# Only actual payload shapes are rejected by the helper below. Bare
+# words such as "script" or "data:" are ordinary text in a title or
+# description, so match dangerous tags, URIs and event-handler
+# attributes instead of substrings.
+_DANGEROUS_RE = re.compile(
+    r"<\s*(?:script|iframe|object|embed)\b"
+    r"|\b(?:javascript|vbscript)\s*:"
+    r"|\bdata\s*:\s*text/html\b"
+    r"|\bon\w+\s*=",
+    re.IGNORECASE,
+)
+
+
+def _find_dangerous_pattern(value):
+    """Return the payload-shaped match in value, or None if clear.
+
+    The match text is what gets reported back to the user, lowered
+    to match the shape the old substring list used in its messages.
+    """
+    match = _DANGEROUS_RE.search(value)
+    if match:
+        return match.group(0).strip().lower()
+    return None
+
 
 def _audio_family(audio_info):
     """Return the family of a Mutagen result, or None if unknown."""
@@ -171,7 +195,7 @@ class TrackUploadForm(forms.ModelForm):
 
     Fields:
         title (str): The title of the track (max 200 characters).
-        description (str): A description of the track (max 2000 characters).
+        description (str): A description of the track (max 1000 characters).
         audio_file (File): The audio file - MP3, WAV, FLAC, M4A, AAC, or OGG.
         track_image (File): Optional cover image - JPG, PNG, or WebP format.
 
@@ -195,7 +219,7 @@ class TrackUploadForm(forms.ModelForm):
             ),
         ],
         help_text=(
-            "Supported formats: MP3, WAV, FLAC, M4A, AAC, OGG (max 100MB)",
+            "Supported formats: MP3, WAV, FLAC, M4A, AAC, OGG (max 100MB)"
         ),
         widget=forms.FileInput(
             attrs={"accept": "audio/*", "class": "form-control"}
@@ -231,7 +255,9 @@ class TrackUploadForm(forms.ModelForm):
                     "class": "form-control",
                     "rows": 4,
                     "placeholder": "Describe your track...",
-                    "maxlength": 2000,
+                    # Matches Track.description max_length, so the
+                    # browser stops at the same limit the model allows.
+                    "maxlength": 1000,
                 }
             ),
             "audio_file": forms.FileInput(
@@ -506,7 +532,7 @@ class TrackUploadForm(forms.ModelForm):
             - HTML tag detection and rejection
             - JavaScript protocol filtering (javascript:, vbscript:)
             - Event handler detection (onclick, onerror, etc.)
-            - Script content filtering
+            - Dangerous tag, URI and event-handler filtering
             - Length validation
 
         Returns:
@@ -557,26 +583,13 @@ class TrackUploadForm(forms.ModelForm):
                 )
 
             # Dangerous pattern detection - prevents script injection attacks
-            dangerous_patterns = [
-                "javascript:",
-                "vbscript:",
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "onfocus=",
-                "data:",
-                "script",
-            ]
-
-            title_lower = title.lower()
-            for pattern in dangerous_patterns:
-                if pattern in title_lower:
-                    raise forms.ValidationError(
-                        f"Title contains potentially harmful content: "
-                        f"'{pattern}'. "
-                        "Please remove any scripts or suspicious content."
-                    )
+            pattern = _find_dangerous_pattern(title)
+            if pattern:
+                raise forms.ValidationError(
+                    f"Title contains potentially harmful content: "
+                    f"'{pattern}'. "
+                    "Please remove any scripts or suspicious content."
+                )
 
         return title
 
@@ -594,7 +607,7 @@ class TrackUploadForm(forms.ModelForm):
             - HTML tag detection and rejection
             - JavaScript protocol filtering
             - Event handler detection
-            - Script content filtering
+            - Dangerous tag, URI and event-handler filtering
             - Whitespace normalization
 
         Returns:
@@ -641,26 +654,13 @@ class TrackUploadForm(forms.ModelForm):
                 )
 
             # Dangerous pattern detection - prevents script injection attacks
-            dangerous_patterns = [
-                "javascript:",
-                "vbscript:",
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "onfocus=",
-                "data:",
-                "script",
-            ]
-
-            description_lower = description.lower()
-            for pattern in dangerous_patterns:
-                if pattern in description_lower:
-                    raise forms.ValidationError(
-                        f"Description contains potentially harmful content: "
-                        f"'{pattern}'. "
-                        "Please remove any scripts or suspicious content."
-                    )
+            pattern = _find_dangerous_pattern(description)
+            if pattern:
+                raise forms.ValidationError(
+                    f"Description contains potentially harmful content: "
+                    f"'{pattern}'. "
+                    "Please remove any scripts or suspicious content."
+                )
 
             # Whitespace normalization - improves content consistency
             description = re.sub(
