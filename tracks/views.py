@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -23,10 +23,12 @@ def _approved_feed_qs():
     return (
         Track.objects.filter(moderation_status="APPROVED")
         .select_related("user", "user__profile")
-        # Deleted comments stay out of the feed
-        .prefetch_related(
-            Prefetch(
-                "comments", queryset=Comment.objects.filter(deleted=False)
+        # Count in the database instead of prefetching comments the feed
+        # never shows. Deleted comments are soft-deleted, so they must
+        # stay out of the count or the page, API and track page disagree.
+        .annotate(
+            visible_comment_count=Count(
+                "comments", filter=Q(comments__deleted=False)
             )
         )
         .order_by("-created_at")
@@ -44,12 +46,6 @@ def track_feed(request):
     # Paginate first page to match AJAX API
     paginator = Paginator(tracks_qs, 5)
     page_obj = paginator.get_page(1)  # Always get page 1 for server render
-
-    # Add visible comment count to each track for template rendering
-    for track in page_obj:
-        track.visible_comment_count = track.comments.filter(
-            deleted=False
-        ).count()
 
     upload_form = TrackUploadForm()
     # Check for ?share=1 in the URL
@@ -424,10 +420,11 @@ def track_feed_api(request):
     Returns:
         JsonResponse: Paginated tracks with metadata and navigation info
     """
-    # Same approved-only feed as the page, with a comment count for the cards
-    tracks_qs = _approved_feed_qs().annotate(
-        comment_count=Count("comments")
-    )
+    # Same approved-only feed as the page. The shared queryset already
+    # annotates the visible comment count, so the API cannot drift from
+    # what the page shows. The JSON key stays comment_count because
+    # feed.js reads that name.
+    tracks_qs = _approved_feed_qs()
 
     # Paginate (5 items per page for infinite scroll)
     paginator = Paginator(tracks_qs, 5)
@@ -451,7 +448,7 @@ def track_feed_api(request):
                 ),
                 "detail_url": reverse("track_detail", args=[t.slug]),
                 "created_ago": timesince(t.created_at) + " ago",
-                "comment_count": t.comment_count,
+                "comment_count": t.visible_comment_count,
                 "duration": getattr(t, "duration", None),
                 "duration_display": (
                     t.get_duration_display()
