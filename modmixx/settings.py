@@ -37,14 +37,34 @@ allowed_hosts_env = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1")
 ALLOWED_HOSTS = [host.strip() for host in allowed_hosts_env.split(",")]
 
 # SSL/Security settings - environment specific
+# Secure cookies and HSTS only work over HTTPS, so they stay off in
+# development (plain HTTP localhost) and are forced on in production.
 if DEBUG:
     # Development settings - no SSL redirect
     SECURE_SSL_REDIRECT = False
     SECURE_PROXY_SSL_HEADER = None
+    SESSION_COOKIE_SECURE = False
+    CSRF_COOKIE_SECURE = False
+    SECURE_HSTS_SECONDS = 0
 else:
     # Production settings - force enable SSL
     SECURE_SSL_REDIRECT = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000  # One year
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    # Preload is left off on purpose: submitting to the browser preload
+    # list is hard to undo, so it needs its own decision.
+    SECURE_HSTS_PRELOAD = False
+
+# Sent on every response, development included: neither needs HTTPS.
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+
+# SECURE_HSTS_PRELOAD is deliberately False (see above), so security.W021
+# is expected noise rather than a finding worth acting on.
+SILENCED_SYSTEM_CHECKS = ["security.W021"]
 
 # Application definition
 
@@ -73,6 +93,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -268,6 +289,63 @@ STORAGES = {
     "staticfiles": {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
+}
+
+# Content Security Policy, sent by ContentSecurityPolicyMiddleware.
+# Origins are the ones the templates actually load: the Bootstrap and
+# FontAwesome CDNs, Google Fonts (imported in static/css/variables.css),
+# reCAPTCHA on the contact form, and uploaded media from S3.
+# 'unsafe-inline' is needed for the style="" attributes used across the
+# templates and the onclick handlers in the socialaccount templates;
+# dropping it means moving that inline code out first. data: in img-src
+# is for the FileReader image preview in upload.js.
+SECURE_CSP = {
+    "default-src": ["'self'"],
+    "base-uri": ["'self'"],
+    "object-src": ["'none'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"],
+    "script-src": [
+        "'self'",
+        "https://cdn.jsdelivr.net",
+        "https://kit.fontawesome.com",
+        "https://ka-f.fontawesome.com",
+        "https://www.google.com",
+        "https://www.gstatic.com",
+        "'unsafe-inline'",
+    ],
+    "style-src": [
+        "'self'",
+        "https://cdn.jsdelivr.net",
+        "https://fonts.googleapis.com",
+        "https://kit.fontawesome.com",
+        "https://ka-f.fontawesome.com",
+        "'unsafe-inline'",
+    ],
+    "img-src": [
+        "'self'",
+        "data:",
+        f"https://{AWS_S3_CUSTOM_DOMAIN}",
+    ],
+    "media-src": ["'self'", f"https://{AWS_S3_CUSTOM_DOMAIN}"],
+    "font-src": [
+        "'self'",
+        "https://fonts.gstatic.com",
+        "https://kit.fontawesome.com",
+        "https://ka-f.fontawesome.com",
+    ],
+    "connect-src": [
+        "'self'",
+        "https://kit.fontawesome.com",
+        "https://ka-f.fontawesome.com",
+        "https://www.google.com",
+        "https://www.gstatic.com",
+    ],
+    "frame-src": [
+        "https://www.google.com",
+        "https://www.gstatic.com",
+    ],
+    "worker-src": ["'self'"],
 }
 
 # Content Moderation Settings
