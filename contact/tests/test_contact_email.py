@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django_recaptcha.client import RecaptchaResponse
 
-from .models import ContactMessage
+from ..models import ContactMessage
 
 
 @override_settings(
