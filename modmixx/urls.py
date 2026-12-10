@@ -39,4 +39,6 @@ urlpatterns = [
     path("contact/", include("contact.urls")),
     # Staff-only dashboard overview
     path("dashboard/", include("dashboard.urls")),
+    # Monthly challenge pages
+    path("challenges/", include("challenges.urls")),
 ]

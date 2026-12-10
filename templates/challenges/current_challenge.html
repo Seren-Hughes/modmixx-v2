@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}
+    {% if challenge %}
+        {{ challenge.title }} | modmixx
+    {% else %}
+        Monthly Challenge | modmixx
+    {% endif %}
+{% endblock %}
+{% block content %}
+    {% include "challenges/_challenge.html" %}
+{% endblock %}
