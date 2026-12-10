@@ -1,7 +1,11 @@
+import logging
+
 from django import forms
 from .models import Comment
 from core.utils import get_toxicity_score
 from django.core.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class CommentForm(forms.ModelForm):
@@ -93,7 +97,9 @@ class CommentForm(forms.ModelForm):
                 # Re-raise validation errors (don't suppress toxicity blocks)
                 raise
             except Exception as e:
-                # Log API errors but allow comment if moderation service fails
-                print(f"Perspective API error: {e}")
-                pass
+                # Fail open, but log only the exception type. The full
+                # message can contain the keyed Perspective URL.
+                logger.warning(
+                    "Perspective API error: %s", type(e).__name__
+                )
         return content

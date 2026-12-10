@@ -1,6 +1,7 @@
 import logging
 
 import boto3
+from botocore.config import Config
 from django.conf import settings
 
 logger = logging.getLogger(__name__)
@@ -23,8 +24,12 @@ def _client():
     rekog_key = getattr(settings, "REKOGNITION_ACCESS_KEY", None)
     rekog_secret = getattr(settings, "REKOGNITION_SECRET", None)
 
-    print(
-        f"DEBUG: Using Rekog key: {rekog_key[:10] if rekog_key else 'None'}..."
+    # Bounded timeouts and retries so a slow Rekognition call cannot
+    # hang form validation indefinitely.
+    config = Config(
+        connect_timeout=3,
+        read_timeout=5,
+        retries={"max_attempts": 2, "mode": "standard"},
     )
 
     if rekog_key and rekog_secret:
@@ -33,10 +38,13 @@ def _client():
             region_name=settings.AWS_REGION,
             aws_access_key_id=rekog_key,
             aws_secret_access_key=rekog_secret,
+            config=config,
         )
     else:
-        print("DEBUG: Falling back to default AWS credentials")
-        return boto3.client("rekognition", region_name=settings.AWS_REGION)
+        logger.debug("Falling back to default AWS credentials")
+        return boto3.client(
+            "rekognition", region_name=settings.AWS_REGION, config=config
+        )
 
 
 def scan_image_bytes(image_bytes: bytes):
@@ -100,5 +108,9 @@ def scan_image_bytes(image_bytes: bytes):
 
         return (not blocked), labels, False  # Success, no failure
     except Exception as e:
-        logger.warning("Rekognition scan failed (fail-open): %s", e)
+        # Log only the exception type. The full message can carry
+        # request details we do not want in the logs.
+        logger.warning(
+            "Rekognition scan failed (fail-open): %s", type(e).__name__
+        )
         return True, [], True  # Fail-open: allowed but mark as failed
