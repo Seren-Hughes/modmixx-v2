@@ -1,7 +1,8 @@
 /* global connectGoogle */ // for eslint: function called when user clicks html "Connect Google" button
 /* exported connectGoogle */ // for eslint: function used by external code
 function connectGoogle() {
-      const url = '/3rdparty/';
+      // Same connect URL allauth builds in connections.html, so the popup goes straight to Google.
+      const url = '/google/login/?process=connect';
       const popup = window.open(
         url, 
         'google_connect', 
