@@ -61,7 +61,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     // Update comment content with new text and hide edit form
                     const content = comment.querySelector('.comment-content');
                     const editForm = comment.querySelector('.comment-edit-form');
-                    content.innerHTML = data.content.replace(/\n/g, '<br>');
+                    // textContent, not innerHTML: edited text is user input, so
+                    // it must show as plain text. Line breaks come from CSS
+                    // (white-space: pre-wrap on .comment-content).
+                    const paragraph = content.querySelector('p');
+                    if (paragraph) {
+                        paragraph.textContent = data.content;
+                    } else {
+                        content.textContent = data.content;
+                    }
                     content.style.display = 'block';
                     editForm.style.display = 'none';
 
@@ -118,7 +126,9 @@ document.addEventListener('DOMContentLoaded', function() {
                                 if (dropdown) dropdown.style.display = 'none';
                                 if (replyButton) replyButton.style.display = 'none';
                                 if (commentContent) {
-                                    commentContent.innerHTML = '<em class="text-muted">[deleted comment]</em>';
+                                    // Fixed placeholder text, set as plain text.
+                                    commentContent.textContent = '[deleted comment]';
+                                    commentContent.classList.add('text-muted', 'fst-italic');
                                 }
                                 updateCommentCount(-1);
                                 showToast('Comment deleted (replies preserved)');
@@ -188,7 +198,8 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .then(data => {
                 if (data.success) {
-                    // Add the new reply HTML under the parent comment
+                    // comment_html is rendered on the server, where Django
+                    // escapes comment text, so inserting it as HTML is safe.
                     const parentCard = document.querySelector(`[data-comment-id="${parentId}"]`);
                     parentCard.insertAdjacentHTML('beforeend', data.comment_html);
                     form.reset();
@@ -240,7 +251,7 @@ document.addEventListener('DOMContentLoaded', function() {
             })
             .then(data => {
                 if (data.success) {
-                    // Add new comment at the top of the comments list
+                    // Server-rendered HTML (autoescaped), as for replies above.
                     const commentsList = document.querySelector('.comments-list');
                     commentsList.insertAdjacentHTML('afterbegin', data.comment_html);
                     form.reset();
@@ -270,12 +281,18 @@ function showToast(message) {
     toast.setAttribute('role', 'alert');
     toast.setAttribute('aria-live', 'assertive');
     toast.setAttribute('aria-atomic', 'true');
-    toast.innerHTML = `
-        <div class="d-flex">
-            <div class="toast-body">${message}</div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
-        </div>
-    `;
+    // Build the toast with textContent so a message can never inject markup.
+    const row = document.createElement('div');
+    row.className = 'd-flex';
+    const toastBody = document.createElement('div');
+    toastBody.className = 'toast-body';
+    toastBody.textContent = message;
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn-close btn-close-white me-2 m-auto';
+    closeButton.setAttribute('data-bs-dismiss', 'toast');
+    row.append(toastBody, closeButton);
+    toast.appendChild(row);
     document.body.appendChild(toast);
     setTimeout(() => toast.remove(), 2500);
 }
