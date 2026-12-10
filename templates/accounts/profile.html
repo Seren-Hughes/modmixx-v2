@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}{{ profile.display_name|default:profile.username }}'s Profile | modmixx{% endblock %}
-{% load static %}
+{% load static approved_images %}
 {% block extra_css %}
 {% endblock %}
 {% block content %}
@@ -10,8 +10,10 @@
             <div class="profile-header">
                 <!-- Profile Picture -->
                 <div class="profile-picture-container">
-                    {% if profile.profile_picture %}
-                        <img src="{{ profile.profile_picture.url }}"
+                    {# Approved pictures show for everyone; pending ones only show to their owner. #}
+                    {% approved_profile_picture profile as picture_url %}
+                    {% if picture_url %}
+                        <img src="{{ picture_url }}"
                              class="profile-picture"
                              alt="{{ profile.display_name|default:profile.username }}">
                     {% else %}
@@ -84,8 +86,9 @@
                             <div class="row">
                                 <!-- Track Artwork -->
                                 <div class="col-md-3">
-                                    {% if track.track_image %}
-                                        <img src="{{ track.track_image.url }}"
+                                    {% approved_track_image track as track_image_url %}
+                                    {% if track_image_url %}
+                                        <img src="{{ track_image_url }}"
                                              class="img-fluid rounded"
                                              alt="{{ track.title }}"
                                              style="aspect-ratio: 1;
@@ -164,8 +167,9 @@
                                         <!-- Track Preview -->
                                         <div class="border rounded p-3 bg-light">
                                             <div class="d-flex align-items-center">
-                                                {% if track.track_image %}
-                                                    <img src="{{ track.track_image.url }}"
+                                                {% approved_track_image track as track_image_url %}
+                                                {% if track_image_url %}
+                                                    <img src="{{ track_image_url }}"
                                                          class="rounded me-3"
                                                          style="width: 50px;
                                                                 height: 50px;
