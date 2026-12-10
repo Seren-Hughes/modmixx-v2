@@ -10,60 +10,11 @@
  */
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Modal state management for validation errors
-    handleModalValidationErrors();
-    
-    
-    function handleModalValidationErrors() {
-        const uploadModal = document.getElementById('uploadModal');
-        if (uploadModal && uploadModal.dataset.showModal === 'true') {
-            const modal = new bootstrap.Modal(uploadModal);
-            modal.show();
-        }
-    }
-    
-    // Handle modal reopening for validation errors
     const uploadModal = document.getElementById('uploadModal');
-    
-    if (uploadModal) {
-        const showModal = uploadModal.dataset.showModal === 'true';
-        
-        if (showModal) {
-            console.log('Reopening modal due to validation errors');
-            const modal = new bootstrap.Modal(uploadModal);
-            modal.show();
-        }
-        
-        // Fix cancel button
-        const cancelBtn = document.getElementById('cancelBtn');
-        if (cancelBtn) {
-            cancelBtn.addEventListener('click', function(e) {
-                e.preventDefault();
-                console.log('🐛 DEBUG: Cancel button clicked');
-                
-                // Force close the modal
-                const modal = bootstrap.Modal.getInstance(uploadModal);
-                if (modal) {
-                    modal.hide();
-                } else {
-                    // If no instance exists, create one and hide it
-                    const newModal = new bootstrap.Modal(uploadModal);
-                    newModal.hide();
-                }
-                
-                // Reset form
-                const form = uploadModal.querySelector('form');
-                if (form) {
-                    form.reset();
-                }
-                
-                // Reset preview areas
-                resetPreviews();
-                
-                // Clear validation states
-                clearAllValidationStates();
-            });
-        }
+
+    // Reopen the modal after a failed upload so the validation errors show.
+    if (uploadModal && uploadModal.dataset.showModal === 'true') {
+        new bootstrap.Modal(uploadModal).show();
     }
 
     // Function to reset preview areas
@@ -107,7 +58,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const closeBtn = uploadModal.querySelector('.btn-close');
     if (closeBtn) {
         closeBtn.addEventListener('click', function() {
-            console.log('🐛 DEBUG: Close (X) button clicked');
             resetPreviews();
             clearAllValidationStates();
         });
@@ -116,21 +66,19 @@ document.addEventListener('DOMContentLoaded', function() {
     // Handle modal hidden event (when modal is fully closed)
     if (uploadModal) {
         uploadModal.addEventListener('hidden.bs.modal', function() {
-            console.log('🐛 DEBUG: Modal fully closed');
-            
             // Reset everything when modal is completely hidden
             const form = uploadModal.querySelector('form');
             if (form) {
                 form.reset();
             }
-            
+
             resetPreviews();
             clearAllValidationStates();
-            
-            // If we're on a page with validation errors, redirect to clean feed
+
+            // Failed uploads render at the POST URL, so closing the error
+            // modal goes to the clean feed instead of staying there.
             if (uploadModal.dataset.showModal === 'true') {
-                console.log('🐛 DEBUG: Redirecting to clean feed');
-                window.location.href = '/';  // Redirect to clean feed
+                window.location.href = '/';
             }
         });
     }
@@ -212,8 +160,6 @@ document.addEventListener('DOMContentLoaded', function() {
             
             const file = e.target.files[0];
             if (file) {
-                console.log('File selected:', file.name, 'Type:', file.type); // Enhanced debug
-                
                 // Clear any existing validation errors
                 clearFieldErrors(fileInput.name);
                 
@@ -238,8 +184,6 @@ document.addEventListener('DOMContentLoaded', function() {
         dropZone.addEventListener('drop', (e) => {
             const files = e.dataTransfer.files;
             if (files.length > 0) {
-                console.log('File dropped:', files[0].name, 'Type:', files[0].type); // Enhanced debug
-                
                 // Assign the file directly
                 const dataTransfer = new DataTransfer();
                 dataTransfer.items.add(files[0]);
@@ -273,30 +217,6 @@ document.addEventListener('DOMContentLoaded', function() {
     if (descriptionInput) {
         descriptionInput.addEventListener('input', function() {
             clearFieldErrors('description');
-        });
-    }
-
-    // Reset modal state when it's closed
-    if (uploadModal) {
-        uploadModal.addEventListener('hidden.bs.modal', function() {
-            // Reset all form fields and previews
-            const form = uploadModal.querySelector('form');
-            if (form) {
-                form.reset();
-            }
-            
-            // Reset previews
-            document.getElementById('audioUploadArea').style.display = 'block';
-            document.getElementById('audioPreview').style.display = 'none';
-            document.getElementById('imageUploadArea').style.display = 'block';
-            document.getElementById('imagePreview').style.display = 'none';
-            
-            // Clear all validation states
-            const invalidFields = uploadModal.querySelectorAll('.is-invalid');
-            invalidFields.forEach(field => field.classList.remove('is-invalid'));
-            
-            const errorAlerts = uploadModal.querySelectorAll('.alert-danger');
-            errorAlerts.forEach(alert => alert.remove());
         });
     }
 });
