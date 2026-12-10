@@ -12,7 +12,6 @@ urlpatterns = [
     ),
     path("login-redirect/", views.login_redirect, name="login_redirect"),
     path("profile/setup/", views.profile_setup, name="profile_setup"),
-    path("custom-logout/", views.custom_logout, name="custom_logout"),
     path("profile/edit/", views.profile_edit, name="profile_edit"),
     path("profile/<str:username>/", views.profile, name="profile"),
     path(

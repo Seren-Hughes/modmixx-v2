@@ -407,11 +407,6 @@ def track_delete(request, slug):
     )
 
 
-def upload_track(request):
-    messages.success(request, "Track uploaded successfully!")
-    return redirect("feed")
-
-
 # Members only, like the feed page. Anonymous users must not get
 # audio URLs, and this endpoint only reads the feed so POST is refused.
 @login_required
