@@ -3,7 +3,7 @@
   Track Feed Infinite Scroll & Audio Management
 
   - Loads more tracks from /tracks/feed-api/?page=N as you scroll (IntersectionObserver or scroll fallback)
-  - Only one audio track plays at a time
+  - Only one audio track plays at a time (handled by player.js, loaded before this file)
   - Accessibility: screen reader announcements, "Back to top" button
   - First page is server-side rendered (SSR); JS loads from page 2 onward
 
@@ -25,7 +25,7 @@
  * 
  * Features:
  * - Infinite scroll pagination (5 tracks per page)
- * - Single-track audio playback (automatically stops other tracks)
+ * - Single-track audio playback via player.js (automatically pauses other tracks)
  * - Dynamic track loading with consistent behaviour
  * - Accessibility features (screen reader announcements, back to top)
  * 
@@ -34,9 +34,8 @@
  * - Seamless integration between server-rendered and dynamic content
  */
 
-// -------------   Global audio state management -------------
-let currentAudio = null; // Currently playing audio element
-let currentTrackSlug = null; // Slug of the currently playing track
+// Playback state (which track is playing) lives in player.js now; this
+// file has no audio state of its own.
 
 // Get initial pagination info from the HTML template
 const feedEl = document.getElementById('track-feed');
@@ -123,11 +122,38 @@ function buildCard(t) {
               ${t.description ? truncateWords(escapeHtml(t.description), 10) : ''}
             </p>
             <div class="track-audio-section">
-              <audio controls preload="metadata" class="w-100"
-                     data-track-slug="${t.slug}"
-                     aria-label="Play ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}">
-                <source src="${t.audio_url}" type="${audioMimeType}">
-              </audio>
+              <!-- Same player markup as templates/tracks/feed.html; player.js
+                   binds it once loadMore() hands over the container. -->
+              <div class="audio-player" data-audio-player data-track-slug="${t.slug}" data-track-title="${escapeHtml(t.title)}">
+                <audio preload="metadata" class="w-100" data-audio-element
+                       data-track-slug="${t.slug}"
+                       aria-label="Audio for ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}">
+                  <source src="${t.audio_url}" type="${audioMimeType}">
+                  Your browser does not support the audio element.
+                </audio>
+                <div class="audio-player__controls">
+                  <button type="button" class="audio-player__toggle" data-player-toggle
+                          aria-label="Play ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}" aria-pressed="false">
+                    <span aria-hidden="true"><i class="fa fa-play audio-player__icon--play"></i><i class="fa fa-pause audio-player__icon--pause"></i></span>
+                    <span class="visually-hidden" data-player-toggle-label>Play</span>
+                  </button>
+                  <span class="audio-player__time" data-player-elapsed aria-hidden="true">0:00</span>
+                  <input type="range" class="audio-player__seek" data-player-seek min="0" max="100" value="0" step="0.1"
+                         aria-label="Seek through ${escapeHtml(t.title)}">
+                  <span class="audio-player__time" data-player-remaining aria-hidden="true">-0:00</span>
+                  <button type="button" class="audio-player__mute" data-player-mute
+                          aria-label="Mute ${escapeHtml(t.title)}" aria-pressed="false">
+                    <span aria-hidden="true"><i class="fa fa-volume-high audio-player__icon--sound"></i><i class="fa fa-volume-xmark audio-player__icon--muted"></i></span>
+                    <span class="visually-hidden">Mute</span>
+                  </button>
+                  <input type="range" class="audio-player__volume" data-player-volume min="0" max="1" step="0.05" value="1"
+                         aria-label="Volume for ${escapeHtml(t.title)}">
+                  <button type="button" class="audio-player__rate" data-player-rate
+                          aria-label="Playback speed for ${escapeHtml(t.title)}, currently 1x">1x</button>
+                  <span class="visually-hidden" data-player-announcer aria-live="polite" aria-atomic="true"></span>
+                </div>
+                <p class="audio-player__error" data-player-error role="alert" hidden></p>
+              </div>
               <div class="mt-2">
                 <a href="${t.detail_url}#comments" class="text-decoration-none text-muted">
                   <i class="fa fa-comment me-1"></i>${commentText}
@@ -140,21 +166,9 @@ function buildCard(t) {
     </div>`;
 }
 
-/**
- * Attach play/pause event listeners to audio elements
- * Uses data-audio-bound to avoid adding listeners multiple times to the same element
- * This replaced the old inline onplay/onpause handlers for better security and maintainability
- * https://javascript.info/event-delegation
- */
-function bindAudioEvents(root = document) {
-  const audios = root.querySelectorAll('audio[data-track-slug]:not([data-audio-bound])');
-  audios.forEach((audio) => {
-    const slug = audio.dataset.trackSlug;
-    audio.addEventListener('play', () => window.AudioManager?.handlePlay(slug, audio));
-    audio.addEventListener('pause', () => window.AudioManager?.handlePause(slug, audio));
-    audio.setAttribute('data-audio-bound', '1');  // Mark as processed
-  });
-}
+// Player binding used to live here; player.js owns it now (it also binds
+// the server-rendered first page). After appending cards, loadMore() calls
+// window.ModmixxPlayer.bindPlayers(container) instead.
 
 // -------------------- Infinite scroll logic --------------------
 
@@ -188,8 +202,9 @@ async function loadMore() {
       seenSlugs.add(t.slug);  // Remember this track so it's not added again
     });
 
-    // Set up audio event listeners for the new tracks
-    bindAudioEvents(container);
+    // Bind the shared custom player to the new tracks (player.js is
+    // loaded before this file, and bindPlayers skips bound players)
+    window.ModmixxPlayer?.bindPlayers(container);
 
     // Update pagination state
     hasNext = !!data.has_next;
@@ -244,8 +259,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (slug) seenSlugs.add(slug);
   });
 
-  // Set up audio event listeners for tracks that were server-rendered
-  bindAudioEvents(document);
+  // Server-rendered tracks are bound by player.js on DOMContentLoaded;
+  // only dynamically loaded cards need the call in loadMore() above.
 
   // Set up infinite scroll (only if there are more pages to load)
   const sentinel = document.getElementById('feed-sentinel');
@@ -287,39 +302,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// -------------------- Audio playback management --------------------
-/**
- * Manages audio playback so only one track plays at a time
- * When you play a new track, it automatically pauses the previous one
- */
-class AudioManager {
-  static handlePlay(trackSlug, audioElement) {
-    // Stop whatever was playing before
-    if (currentAudio && currentAudio !== audioElement) {
-      currentAudio.pause();
-      currentAudio.currentTime = 0;  // Reset to beginning
-      this.updatePlayButtonState(currentTrackSlug, 'stopped');
-    }
-    
-    // Update tracking of what's currently playing
-    currentAudio = audioElement;
-    currentTrackSlug = trackSlug;
-    this.updatePlayButtonState(trackSlug, 'playing');
-  }
-
-  static handlePause(trackSlug, audioElement) {
-    // Only update UI if this is the track playing
-    if (currentAudio === audioElement) {
-      this.updatePlayButtonState(trackSlug, 'paused');
-    }
-  }
-
-  static updatePlayButtonState(trackSlug, state) {
-    // Update play/pause buttons 
-    const el = document.querySelector(`[data-track-slug="${trackSlug}"] .play-btn`);
-    if (el) el.textContent = state === 'playing' ? 'Pause' : 'Play';
-  }
-}
-
-// Make AudioManager available globally so the event handlers can find it
-window.AudioManager = AudioManager;
+// Audio playback (including "only one track at a time") is handled by
+// player.js, loaded before this file. The AudioManager that used to live
+// here paused the previous track and rewound it; player.js just pauses.
