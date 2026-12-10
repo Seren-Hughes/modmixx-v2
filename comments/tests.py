@@ -1,12 +1,13 @@
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import Profile
 from tracks.models import Track
 
+from .forms import CommentForm
 from .models import Comment
 
 # Keep file URLs local in tests so nothing talks to S3
@@ -216,3 +217,26 @@ class CommentSafetyTests(TestCase):
             page, "&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"
         )
         self.assertNotContains(page, payload)
+
+
+# A Perspective failure should fail open, and the log must not carry the
+# keyed URL that requests puts in exception messages.
+class PerspectiveFailureLoggingTests(SimpleTestCase):
+    def test_content_failure_fails_open_without_logging_key(self):
+        form = CommentForm()
+        form.cleaned_data = {"content": "Nice track"}
+        error = RuntimeError(
+            "request failed for https://commentanalyzer.googleapis.com/"
+            "v1alpha1/comments:analyze?key=fake-perspective-key"
+        )
+        with mock.patch(
+            "comments.forms.get_toxicity_score", side_effect=error
+        ):
+            with self.assertLogs("comments.forms", level="WARNING") as logs:
+                result = form.clean_content()
+
+        self.assertEqual(result, "Nice track")
+        output = "\n".join(logs.output)
+        self.assertIn("RuntimeError", output)
+        self.assertNotIn("fake-perspective-key", output)
+        self.assertNotIn("commentanalyzer.googleapis.com", output)
