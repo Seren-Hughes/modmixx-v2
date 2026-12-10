@@ -3,7 +3,7 @@
 
 ## Tech Stack
 ![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat&logo=python&logoColor=white)
-![Django](https://img.shields.io/badge/Django-5.2.4-092E20?style=flat&logo=django&logoColor=white)
+![Django](https://img.shields.io/badge/Django-6.0.3-092E20?style=flat&logo=django&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=flat&logo=javascript&logoColor=black)
 ![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20Rekognition-FF9900?style=flat&logo=amazon-aws&logoColor=white)
 ![Google OAuth](https://img.shields.io/badge/OAuth-Google-4285F4?style=flat&logoColor=white)
@@ -700,8 +700,8 @@ Detailed iteration planning, retrospectives, and strategic decision-making were 
 - **HTML5** - Semantic structure and content
 - **CSS3** - Styling, responsive layouts, custom properties
 - **JavaScript (ES6+)** - Client-side interactivity and dynamic functionality
-- **Python 3.13** - Backend application logic
-- **Django 5.2.4** - Full-stack web framework with ORM and templating
+- **Python 3.12** - Backend application logic
+- **Django 6.0.3** - Full-stack web framework with ORM and templating
 
 ### Frontend Technologies & UI
 - **Bootstrap 5** - Responsive CSS framework and components
@@ -1014,7 +1014,7 @@ _Edit profile features are only available on users own profile page_
 
 # Deployment
 ## Prerequisites
-- Python **3.13**
+- Python **3.12**
 - Git
 - GitHub account
 - Heroku account
@@ -1241,9 +1241,9 @@ Ensure you have these files in your project root:
   ```
 - **runtime.txt** containing:
   ```
-  3.13
+  python-3.12
   ```
-  _Note: Only the major.minor version (e.g., `3.13` not `3.13.0`)._
+  _Note: Use the major.minor version (e.g., `python-3.12`)._
 
 
 ### 5.1 Heroku Account Setup
@@ -1551,7 +1551,7 @@ All demo tracks sourced from [Pixabay](https://pixabay.com/music/) under Creativ
 #### Core Django & Python
 - **[Code Institute](https://codeinstitute.net/)** - Django Blog walkthrough foundational structure
 - **[Django Custom User Model](https://testdriven.io/blog/django-custom-user-model/)** - Email-based authentication implementation
-- **[Django Documentation](https://docs.djangoproject.com/en/5.2/)** - Templates, pagination, ORM optimisation, validators
+- **[Django Documentation](https://docs.djangoproject.com/en/6.0/)** - Templates, pagination, ORM optimisation, validators
 - **[Django Project Structure](https://forum.djangoproject.com/t/django-new-project-structure-name/9987/4)** - Best practices
 
 #### Frontend & UI Development  
@@ -1561,7 +1561,7 @@ All demo tracks sourced from [Pixabay](https://pixabay.com/music/) under Creativ
 
 #### Security & Authentication
 - **[OWASP Security Guidelines](https://owasp.org/)** - File upload vulnerabilities, CSP implementation
-- **[Django Security Best Practices](https://docs.djangoproject.com/en/5.2/topics/security/)** - User-uploaded content security
+- **[Django Security Best Practices](https://docs.djangoproject.com/en/6.0/topics/security/)** - User-uploaded content security
 - **[Google OAuth2 Integration](https://dev.to/odhiambo/integrate-google-oauth2-social-authentication-into-your-django-web-app-1bk5)** - Social authentication
 - **[Django Allauth Documentation](https://pypi.org/project/django-allauth/)** - Authentication framework
 
