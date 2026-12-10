@@ -1,0 +1,164 @@
+/* player.css */
+/* Custom audio player controls (static/js/player.js). Markup lives in
+   the feed, track detail and profile templates under [data-audio-player]. */
+
+/* Without JS the native <audio> controls stay visible and the custom
+   controls are hidden; player.js adds .is-enhanced to swap them. */
+.audio-player {
+    width: 100%;
+}
+
+.audio-player:not(.is-enhanced) .audio-player__controls {
+    display: none;
+}
+
+.audio-player.is-enhanced audio {
+    display: none;
+}
+
+.audio-player__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+/* Round play/pause button, sized for touch as well as mouse */
+.audio-player__toggle {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 50%;
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
+    color: #fff;
+    font-size: 1rem;
+    cursor: pointer;
+    box-shadow: var(--shadow-brand);
+    transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.audio-player__toggle:hover {
+    background: linear-gradient(90deg, var(--color-primary-pink), var(--color-primary-orange));
+    transform: scale(1.05);
+}
+
+/* Both icons are in the markup; .is-playing/.is-muted (set by player.js)
+   pick which one shows. FontAwesome swaps the <i> for an <svg> keeping
+   these classes, so the rules still apply after it runs. */
+.audio-player__icon--pause,
+.audio-player__icon--muted {
+    display: none;
+}
+
+.audio-player.is-playing .audio-player__icon--pause {
+    display: inline-block;
+}
+
+.audio-player.is-playing .audio-player__icon--play {
+    display: none;
+}
+
+.audio-player.is-muted .audio-player__icon--muted {
+    display: inline-block;
+}
+
+.audio-player.is-muted .audio-player__icon--sound {
+    display: none;
+}
+
+.audio-player__mute,
+.audio-player__rate {
+    flex: 0 0 auto;
+    min-width: 40px;
+    min-height: 40px;
+    border: 1px solid #dee2e6;
+    border-radius: var(--border-radius-md);
+    background: #fff;
+    color: var(--color-text);
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.audio-player__mute:hover,
+.audio-player__rate:hover {
+    background: var(--color-accent-3);
+}
+
+.audio-player__rate {
+    font-weight: 700;
+    font-size: 0.9em;
+    padding: 0 var(--spacing-xs);
+}
+
+/* Tabular figures keep the clock from jittering as digits change width */
+.audio-player__time {
+    flex: 0 0 auto;
+    font-size: 0.9em;
+    font-variant-numeric: tabular-nums;
+    color: #666;
+    min-width: 3.2em;
+    text-align: center;
+}
+
+.audio-player__seek {
+    flex: 1 1 140px;
+    min-width: 100px;
+    accent-color: var(--color-primary-pink);
+    cursor: pointer;
+}
+
+.audio-player__volume {
+    flex: 0 1 90px;
+    min-width: 56px;
+    accent-color: var(--color-primary-pink);
+    cursor: pointer;
+}
+
+/* Every control is a native button/range, so keyboard use comes free;
+   make the focus position obvious rather than relying on defaults. */
+.audio-player__toggle:focus-visible,
+.audio-player__mute:focus-visible,
+.audio-player__rate:focus-visible,
+.audio-player__seek:focus-visible,
+.audio-player__volume:focus-visible {
+    outline: 3px solid var(--color-primary-blue);
+    outline-offset: 2px;
+}
+
+.audio-player__error {
+    flex-basis: 100%;
+    margin: var(--spacing-xs) 0 0;
+    color: #842029;
+    font-size: 0.9em;
+}
+
+/* Narrow screens: let the seek slider take a full row of its own so it
+   stays a usable target, and shrink the volume slider to match. */
+@media (max-width: 576px) {
+    .audio-player__seek {
+        order: 10;
+        flex-basis: 100%;
+    }
+
+    .audio-player__volume {
+        flex-basis: 64px;
+    }
+
+    .audio-player__time {
+        font-size: 0.85em;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .audio-player__toggle,
+    .audio-player__mute,
+    .audio-player__rate {
+        transition: none;
+    }
+
+    .audio-player__toggle:hover {
+        transform: none;
+    }
+}
