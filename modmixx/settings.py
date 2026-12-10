@@ -230,14 +230,19 @@ SITE_ID = int(os.environ.get("SITE_ID", "2"))  # Default to 2 for production
 # Current Allauth 65+ settings format
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
-ACCOUNT_EMAIL_VERIFICATION = "none"  # Disabled for development
+# 'optional', not 'mandatory': mandatory would lock out existing
+# accounts whose email was never confirmed, but optional still sends
+# a confirmation email at signup so addresses get verified over time.
+ACCOUNT_EMAIL_VERIFICATION = "optional"
 ACCOUNT_ALLOW_REGISTRATION = True
 SOCIALACCOUNT_AUTO_SIGNUP = True
 SOCIALACCOUNT_QUERY_EMAIL = True
 
 # allauth-specific logout settings:
 ACCOUNT_LOGOUT_REDIRECT_URL = "/"  # For allauth logout
-ACCOUNT_LOGOUT_ON_GET = True  # Allow GET logout from allauth pages
+# Logout must be a POST (the navbar form already is one); a GET
+# logout link would let any other site log a visitor out.
+ACCOUNT_LOGOUT_ON_GET = False
 ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE = (
     False  # Don't auto-logout on password change
 )
