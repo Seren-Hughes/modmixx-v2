@@ -18,7 +18,6 @@ class Track(models.Model):
         audio_file (FileField): The audio file of the track.
         track_image (ImageField): An optional image associated with the track.
         user (ForeignKey): The user who uploaded the track.
-        tags (str): Comma-separated tags for the track.
         created_at (DateTimeField): Timestamp when the track was created.
         updated_at (DateTimeField): Timestamp when the track was last updated.
     Methods:
