@@ -169,6 +169,27 @@
                     <a href="{% url 'track_feed' %}" class="btn btn-secondary">
                         <i class="fa fa-arrow-left me-1"></i> Back to Feed
                     </a>
+                    <!-- Like toggle: plain POST works without JS;
+                         comments.js intercepts it when JS is on. -->
+                    <form method="post"
+                          action="{% url 'track_like' track.slug %}"
+                          class="like-form d-inline"
+                          data-like-form>
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="like-btn btn {% if liked_by_me %}btn-danger liked{% else %}btn-outline-danger{% endif %}"
+                                data-like-toggle
+                                aria-pressed="{{ liked_by_me|yesno:'true,false' }}"
+                                aria-label="{% if liked_by_me %}Unlike{% else %}Like{% endif %} {{ track.title }}"
+                                data-like-label="Like {{ track.title }}"
+                                data-unlike-label="Unlike {{ track.title }}">
+                            <i class="fa fa-heart me-1"
+                               data-like-icon
+                               aria-hidden="true"></i>
+                            <span data-like-text>{% if liked_by_me %}Liked{% else %}Like{% endif %}</span>
+                            (<span data-like-count>{{ like_count }}</span>)
+                        </button>
+                    </form>
                     <!-- Track owner actions -->
                     {% if user == track.user %}
                         <a href="{% url 'track_edit' track.slug %}" class="btn btn-primary">
@@ -181,6 +202,31 @@
                             <i class="fa fa-trash me-1"></i> Delete Track
                         </button>
                     {% endif %}
+                </div>
+                <!-- Report form, detail page only. Reports land in the
+                     admin moderation queue; nothing about them is
+                     shown publicly. -->
+                <div class="mt-4">
+                    <h2 class="h6">Report this track</h2>
+                    <form method="post"
+                          action="{% url 'track_report' track.slug %}"
+                          id="report-form"
+                          class="report-form">
+                        {% csrf_token %}
+                        <div class="mb-2">
+                            <label class="visually-hidden" for="report-reason">Reason for reporting this track (optional)</label>
+                            <textarea class="form-control"
+                                      id="report-reason"
+                                      name="reason"
+                                      rows="2"
+                                      maxlength="500"
+                                      placeholder="Why are you reporting this track? (optional)"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                            <i class="fa fa-flag me-1"></i> Report
+                        </button>
+                        <p class="form-text">Your report goes to the moderation team and is not shown publicly.</p>
+                    </form>
                 </div>
             </div>
         </div>

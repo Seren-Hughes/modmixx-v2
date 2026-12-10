@@ -57,6 +57,73 @@ function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' }[c]));
 }
 
+// CSRF token for the like fetch, following comments.js: the form's
+// own token first, then any token already on the page (the upload
+// form has one), then the cookie. Cards built by this file carry a
+// hidden input copied from the page, so the first source covers them.
+function getCsrfToken(form) {
+  const input = form.querySelector('[name=csrfmiddlewaretoken]');
+  if (input && input.value) return input.value;
+  const pageInput = document.querySelector('[name=csrfmiddlewaretoken]');
+  if (pageInput) return pageInput.value;
+  return getCookie('csrftoken');
+}
+
+// getCookie CSRF token helper adapted from Django docs: https://docs.djangoproject.com/en/5.2/howto/csrf/
+function getCookie(name) {
+  let cookieValue = null;
+  if (document.cookie && document.cookie !== '') {
+    document.cookie.split(';').forEach(function(cookie) {
+      const [key, value] = cookie.trim().split('=');
+      if (key === name) {
+        cookieValue = decodeURIComponent(value);
+      }
+    });
+  }
+  return cookieValue;
+}
+
+// Reflect a toggle response in the button that was pressed, so the
+// count and state change without a reload. The server JSON is the
+// source of truth, in case the page state had drifted.
+function updateLikeButton(form, data) {
+  const button = form.querySelector('[data-like-toggle]');
+  if (!button) return;
+  const count = form.querySelector('[data-like-count]');
+  if (count) count.textContent = data.like_count;
+  const label = form.querySelector('[data-like-text]');
+  if (label) label.textContent = data.liked ? 'Liked' : 'Like';
+  button.classList.toggle('liked', data.liked);
+  button.classList.toggle('text-danger', data.liked);
+  button.classList.toggle('text-muted', !data.liked);
+  button.setAttribute('aria-pressed', String(data.liked));
+  if (button.dataset.likeLabel && button.dataset.unlikeLabel) {
+    button.setAttribute('aria-label', data.liked ? button.dataset.unlikeLabel : button.dataset.likeLabel);
+  }
+}
+
+// Like buttons are plain POST forms, so they work without JS. With
+// JS on, intercept the submit (delegated, so cards loaded by
+// infinite scroll are covered too) and let the server toggle.
+document.addEventListener('submit', function(e) {
+  const form = e.target;
+  if (!form.classList || !form.classList.contains('like-form')) return;
+  e.preventDefault();
+  fetch(form.action, {
+    method: 'POST',
+    headers: {
+      'X-CSRFToken': getCsrfToken(form),
+      'X-Requested-With': 'XMLHttpRequest'
+    },
+    body: new URLSearchParams()
+  })
+    .then(response => {
+      if (!response.ok) throw new Error('Network error');
+      return response.json();
+    })
+    .then(data => updateLikeButton(form, data))
+    .catch(error => console.error('Error:', error));
+});
 
 /**
  * Build the user avatar HTML (profile pic or initial badge)
@@ -101,6 +168,14 @@ function buildCard(t) {
   const feedbackBadge = t.feedback_wanted
     ? '<p class="mb-2"><span class="badge bg-primary">Feedback wanted</span></p>'
     : '';
+
+  const likeUrl = t.like_url || `/tracks/${encodeURIComponent(t.slug)}/like/`;
+  const likeCount = t.like_count || 0;
+  const liked = !!t.liked_by_me;
+  // Token for the generated like form's hidden input, copied from
+  // the upload form already on the page. A cached API response or a
+  // missing token just leaves the fetch header to fall back to.
+  const pageCsrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
 
   return `
     <div class="card mb-3" data-track-slug="${t.slug}">
@@ -174,7 +249,13 @@ function buildCard(t) {
                 </div>
                 <p class="audio-player__error" data-player-error role="alert" hidden></p>
               </div>
-              <div class="mt-2">
+              <div class="mt-2 d-flex gap-3 align-items-center">
+                <form method="post" action="${likeUrl}" class="like-form d-inline" data-like-form>
+                  <input type="hidden" name="csrfmiddlewaretoken" value="${pageCsrfToken}">
+                  <button type="submit" class="like-btn btn btn-link text-decoration-none p-0 ${liked ? 'liked text-danger' : 'text-muted'}" data-like-toggle aria-pressed="${liked ? 'true' : 'false'}" aria-label="${liked ? 'Unlike' : 'Like'} ${escapeHtml(t.title)}" data-like-label="Like ${escapeHtml(t.title)}" data-unlike-label="Unlike ${escapeHtml(t.title)}">
+                    <i class="fa fa-heart" data-like-icon aria-hidden="true"></i><span data-like-count>${likeCount}</span> <span class="visually-hidden" data-like-text>${liked ? 'Liked' : 'Like'}</span>
+                  </button>
+                </form>
                 <a href="${t.detail_url}#comments" class="text-decoration-none text-muted">
                   <i class="fa fa-comment me-1"></i>${commentText}
                 </a>

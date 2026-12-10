@@ -166,6 +166,67 @@ class Track(models.Model):
         return f"{minutes}:{seconds:02d}"
 
 
+class Like(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="likes",
+    )
+    track = models.ForeignKey(
+        Track,
+        on_delete=models.CASCADE,
+        related_name="likes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        # The toggle view checks before it creates, but two requests
+        # from the same user can race past that check. The constraint
+        # is the backstop: the database refuses a second row for the
+        # same user and track instead of double-counting the like.
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "track"],
+                name="unique_like_per_user_track",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.user} liked {self.track.title}"
+
+
+class Report(models.Model):
+    STATUS_CHOICES = (
+        ("pending", "Pending"),
+        ("reviewed", "Reviewed"),
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="reports",
+    )
+    track = models.ForeignKey(
+        Track,
+        on_delete=models.CASCADE,
+        related_name="reports",
+    )
+    # Optional detail from the reporter. The view trims and caps it at
+    # the field length; admins read the rest in the moderation queue.
+    reason = models.TextField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="pending"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Report of {self.track.title} by {self.user} ({self.status})"
+
+
 # Signal handler to delete files from S3 when a Track is deleted
 @receiver(post_delete, sender=Track)
 def delete_files_on_track_delete(sender, instance, **kwargs):

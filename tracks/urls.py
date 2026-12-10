@@ -19,6 +19,8 @@ urlpatterns = [
         name="track_audio_stream",
     ),
     # Slug patterns - must come last
+    path("<slug:slug>/like/", views.track_like, name="track_like"),
+    path("<slug:slug>/report/", views.track_report, name="track_report"),
     path("<slug:slug>/edit/", views.track_edit, name="track_edit"),
     path("<slug:slug>/delete/", views.track_delete, name="track_delete"),
     path("<slug:slug>/", views.track_detail, name="track_detail"),
