@@ -16,6 +16,18 @@
             <em>Private feed • Members only</em>
         </p>
     </div>
+    <div class="mb-3">
+        {% if feedback_wanted_only %}
+            <a href="{% url 'track_feed' %}?feedback_wanted=1"
+               class="btn btn-primary btn-sm rounded-pill"
+               aria-current="true">Feedback wanted only</a>
+            <a href="{% url 'track_feed' %}"
+               class="text-decoration-none ms-2">Clear filter</a>
+        {% else %}
+            <a href="{% url 'track_feed' %}?feedback_wanted=1"
+               class="btn btn-outline-primary btn-sm rounded-pill">Feedback wanted only</a>
+        {% endif %}
+    </div>
     <!-- Track feed container for server-rendered and dynamic content -->
     <div id="track-feed"
          data-has-next="{{ tracks.has_next|yesno:'true,false' }}"
@@ -68,6 +80,11 @@
                             {% if track.challenge %}
                                 <p class="mb-2">
                                     <span class="badge bg-secondary">Monthly challenge entry</span>
+                                </p>
+                            {% endif %}
+                            {% if track.feedback_wanted %}
+                                <p class="mb-2">
+                                    <span class="badge bg-primary">Feedback wanted</span>
                                 </p>
                             {% endif %}
                             <!-- Description -->
@@ -369,6 +386,19 @@
                             {% if upload_form.challenge.errors %}
                                 <div class="invalid-feedback">
                                     {% for error in upload_form.challenge.errors %}{{ error }}{% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+                        <!-- Feedback Wanted -->
+                        <div class="mb-3 form-check">
+                            {{ upload_form.feedback_wanted }}
+                            <label for="{{ upload_form.feedback_wanted.id_for_label }}" class="form-check-label">{{ upload_form.feedback_wanted.label }}</label>
+                            {% if upload_form.feedback_wanted.help_text %}
+                                <div class="form-text">{{ upload_form.feedback_wanted.help_text }}</div>
+                            {% endif %}
+                            {% if upload_form.feedback_wanted.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in upload_form.feedback_wanted.errors %}{{ error }}{% endfor %}
                                 </div>
                             {% endif %}
                         </div>

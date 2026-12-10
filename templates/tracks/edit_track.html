@@ -73,6 +73,15 @@
                             {{ form.challenge }}
                             {% if form.challenge.errors %}<div class="text-danger">{{ form.challenge.errors }}</div>{% endif %}
                         </div>
+                        <!-- Feedback Wanted -->
+                        <div class="mb-3 form-check">
+                            {{ form.feedback_wanted }}
+                            <label for="{{ form.feedback_wanted.id_for_label }}" class="form-check-label">{{ form.feedback_wanted.label }}</label>
+                            {% if form.feedback_wanted.help_text %}
+                                <div id="id_feedback_wanted_helptext" class="form-text">{{ form.feedback_wanted.help_text }}</div>
+                            {% endif %}
+                            {% if form.feedback_wanted.errors %}<div class="text-danger">{{ form.feedback_wanted.errors }}</div>{% endif %}
+                        </div>
                         <div class="d-flex justify-content-between">
                             <a href="{% url 'track_detail' track.slug %}" class="btn btn-secondary">Cancel</a>
                             <button type="submit" class="btn btn-primary">Update Track</button>

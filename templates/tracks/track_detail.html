@@ -51,6 +51,11 @@
                         <span class="badge bg-secondary">Monthly challenge entry</span>
                     </p>
                 {% endif %}
+                {% if track.feedback_wanted %}
+                    <p class="mb-3">
+                        <span class="badge bg-primary">Feedback wanted</span>
+                    </p>
+                {% endif %}
                 <!-- Track description -->
                 {% if track.description %}
                     <div class="mb-4">

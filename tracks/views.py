@@ -19,11 +19,18 @@ from .models import Track
 # Create your views here.
 # One shared queryset for the page, the API and the upload-error page.
 # If these drift apart, pending or rejected tracks can leak into the feed.
-def _approved_feed_qs():
-    """Approved tracks for the feed, newest first."""
+def _approved_feed_qs(feedback_wanted_only=False):
+    """Approved tracks for the feed, newest first.
+
+    The feedback filter lives here rather than in each caller so the
+    server-rendered page and the API apply exactly the same narrowing
+    on top of the approved-only rule.
+    """
+    qs = Track.objects.filter(moderation_status="APPROVED")
+    if feedback_wanted_only:
+        qs = qs.filter(feedback_wanted=True)
     return (
-        Track.objects.filter(moderation_status="APPROVED")
-        .select_related("user", "user__profile")
+        qs.select_related("user", "user__profile")
         # Count in the database instead of prefetching comments the feed
         # never shows. Deleted comments are soft-deleted, so they must
         # stay out of the count or the page, API and track page disagree.
@@ -42,7 +49,10 @@ def track_feed(request):
     Server-render (SSR) the first page (5 newest tracks).
     Only show APPROVED tracks to maintain community standards.
     """
-    tracks_qs = _approved_feed_qs()
+    feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
+    tracks_qs = _approved_feed_qs(
+        feedback_wanted_only=feedback_wanted_only
+    )
 
     # Paginate first page to match AJAX API
     paginator = Paginator(tracks_qs, 5)
@@ -58,6 +68,7 @@ def track_feed(request):
             "tracks": page_obj,
             "upload_form": upload_form,
             "show_upload_modal": show_upload_modal,
+            "feedback_wanted_only": feedback_wanted_only,
         },
     )
 
@@ -440,7 +451,10 @@ def track_feed_api(request):
     # annotates the visible comment count, so the API cannot drift from
     # what the page shows. The JSON key stays comment_count because
     # feed.js reads that name.
-    tracks_qs = _approved_feed_qs()
+    feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
+    tracks_qs = _approved_feed_qs(
+        feedback_wanted_only=feedback_wanted_only
+    )
 
     # Paginate (5 items per page for infinite scroll)
     paginator = Paginator(tracks_qs, 5)
@@ -465,6 +479,7 @@ def track_feed_api(request):
                 ),
                 "detail_url": reverse("track_detail", args=[t.slug]),
                 "created_ago": timesince(t.created_at) + " ago",
+                "feedback_wanted": bool(t.feedback_wanted),
                 "comment_count": t.visible_comment_count,
                 "duration": getattr(t, "duration", None),
                 "duration_display": (

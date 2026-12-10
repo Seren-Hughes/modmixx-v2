@@ -98,6 +98,10 @@ function buildCard(t) {
   // type to offer, so fall back to mp3 there instead of an empty type.
   const audioMimeType = t.audio_mime_type || 'audio/mpeg';
 
+  const feedbackBadge = t.feedback_wanted
+    ? '<p class="mb-2"><span class="badge bg-primary">Feedback wanted</span></p>'
+    : '';
+
   return `
     <div class="card mb-3" data-track-slug="${t.slug}">
       <div class="card-body">
@@ -118,6 +122,7 @@ function buildCard(t) {
             <h5 class="track-title">
               <a href="${t.detail_url}" class="text-decoration-none">${escapeHtml(t.title)}</a>
             </h5>
+            ${feedbackBadge}
             <p class="track-description">
               ${t.description ? truncateWords(escapeHtml(t.description), 10) : ''}
             </p>
@@ -192,7 +197,11 @@ async function loadMore() {
   if (loadingEl) loadingEl.style.display = 'block';
 
   try {
-    const res = await fetch(`/tracks/feed-api/?page=${page}`, { headers: { 'Accept': 'application/json' } });
+    // Carry the feed's own filter onto later pages, or infinite scroll
+    // would quietly drop back to every track once page one runs out.
+    const params = new URLSearchParams(window.location.search);
+    const feedbackParam = params.get('feedback_wanted') === '1' ? '&feedback_wanted=1' : '';
+    const res = await fetch(`/tracks/feed-api/?page=${page}${feedbackParam}`, { headers: { 'Accept': 'application/json' } });
     if (!res.ok) throw new Error('Network error');
     const data = await res.json();
 
