@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
@@ -200,9 +200,3 @@ def account_delete(request):
         user.delete()
         return redirect("home")
     return render(request, "accounts/account_delete_confirm.html")
-
-
-def custom_logout(request):
-    """Handle user logout and redirect to home page."""
-    logout(request)
-    return render(request, "accounts/logout.html")
