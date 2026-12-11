@@ -4,12 +4,14 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from tracks.models import Track
 
 from .forms import CustomUserCreationForm, ProfileForm
-from .models import Profile
+from .models import Follow, Profile
 
 
 # Create your views here.
@@ -183,14 +185,83 @@ def profile(request, username):
     paginator = Paginator(tracks_qs, 5)
     page_obj = paginator.get_page(request.GET.get("page", 1))
 
+    # Counts come from the Follow rows themselves, so they cannot
+    # drift from what the toggle endpoint creates and deletes.
+    is_following = (
+        Follow.objects.filter(
+            follower=request.user, followee=profile.user
+        ).exists()
+        if request.user.is_authenticated
+        else False
+    )
+
     context = {
         "profile": profile,
         "is_owner": request.user == profile.user,
+        "is_following": is_following,
+        "followers_count": profile.user.followers.count(),
+        "following_count": profile.user.following.count(),
         "user_tracks": page_obj,
         "page_obj": page_obj,
     }
 
     return render(request, "accounts/profile.html", context)
+
+
+def _is_ajax(request):
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+@login_required
+@require_POST
+def profile_follow(request, username):
+    """Toggle following the user behind a profile username.
+
+    POST only, so a stray link cannot change who is followed. One
+    button does both directions: a first press follows, a second
+    unfollows. AJAX callers (fetch with X-Requested-With, as in the
+    track like toggle) get JSON with the new state and count; a
+    plain form POST redirects back to the profile.
+    """
+    profile = get_object_or_404(Profile, username=username)
+
+    # The check constraint would refuse this row anyway, but a plain
+    # IntegrityError would be a 500. Reject it here with a message
+    # (or a 400 for AJAX) instead.
+    if profile.user == request.user:
+        if _is_ajax(request):
+            return JsonResponse(
+                {
+                    "following": False,
+                    "followers_count": profile.user.followers.count(),
+                    "error": "You cannot follow yourself.",
+                },
+                status=400,
+            )
+        messages.error(request, "You cannot follow yourself.")
+        return redirect("profile", username=profile.username)
+
+    # get_or_create finds the existing row on the second press, so
+    # toggling off is deleting that row rather than creating a
+    # duplicate. The unique constraint on (follower, followee) is
+    # what stops a raced double-press from storing two rows.
+    follow, created = Follow.objects.get_or_create(
+        follower=request.user, followee=profile.user
+    )
+    if created:
+        following = True
+    else:
+        follow.delete()
+        following = False
+
+    followers_count = profile.user.followers.count()
+
+    if _is_ajax(request):
+        return JsonResponse(
+            {"following": following, "followers_count": followers_count}
+        )
+
+    return redirect("profile", username=profile.username)
 
 
 class CustomPasswordResetView(auth_views.PasswordResetView):

@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import (
     TemporaryUploadedFile,
 )
 from django.db import models
+from django.db.models import F, Q
 
 # Create your models here.
 
@@ -196,3 +197,41 @@ class Profile(models.Model):
 
     def __str__(self):
         return f"{self.username or self.user.email}'s Profile"
+
+
+class Follow(models.Model):
+    # One-way only, like Instagram/X: following takes effect at once,
+    # with no request to approve and no mutual-friends state to keep
+    # in sync. user.following reaches the people a user follows (via
+    # followee); user.followers reaches the rows pointing the other
+    # way. The unique constraint stops a raced double-press from
+    # storing two rows for the same pair, which would double-count
+    # followers; the check constraint keeps a user from following
+    # themselves at the database level, not just in the view.
+    follower = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="following",
+    )
+    followee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="followers",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["follower", "followee"],
+                name="unique_follow_per_pair",
+            ),
+            models.CheckConstraint(
+                condition=~Q(follower=F("followee")),
+                name="follow_not_self",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.follower} follows {self.followee}"
