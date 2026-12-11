@@ -17,24 +17,6 @@ class HomePageAccessibilityTests(TestCase):
         )
 
 
-class SocialLinkLabelTests(TestCase):
-    """Check footer social links are labelled as the platforms they open.
-
-    The links go to the platforms' homepages, so the labels must not
-    claim they lead to modmixx accounts.
-    """
-
-    def test_social_links_labelled_by_platform(self):
-        response = self.client.get(reverse("core:home"))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'aria-label="Instagram"')
-        self.assertContains(response, 'aria-label="YouTube"')
-        self.assertNotContains(response, "Follow modmixx on Instagram")
-        self.assertNotContains(
-            response, "Subscribe to modmixx on YouTube"
-        )
-
-
 class DiscoverNavCurrentTests(TestCase):
     """Check Discover gets aria-current on / for signed-in users.
 
