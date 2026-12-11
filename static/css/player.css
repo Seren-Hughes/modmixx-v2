@@ -71,7 +71,8 @@
 }
 
 .audio-player__mute,
-.audio-player__spectrogram-toggle {
+.audio-player__spectrogram-toggle,
+.audio-analysis__toggle {
     flex: 0 0 auto;
     min-width: 40px;
     min-height: 40px;
@@ -84,7 +85,8 @@
 }
 
 .audio-player__mute:hover,
-.audio-player__spectrogram-toggle:hover {
+.audio-player__spectrogram-toggle:hover,
+.audio-analysis__toggle:hover {
     background: var(--color-accent-3);
 }
 
@@ -95,6 +97,19 @@
     background: var(--color-primary-pink);
     border-color: transparent;
     color: #fff;
+}
+
+/* Expanded state for the analysis toggles (#76, aria-expanded is set
+   by player.js), matching the spectrogram toggle's pressed look. */
+.audio-analysis__toggle[aria-expanded="true"] {
+    background: var(--color-primary-pink);
+    border-color: transparent;
+    color: #fff;
+}
+
+.audio-analysis__toggle-label {
+    font-size: 0.9em;
+    margin-left: var(--spacing-xs);
 }
 
 .audio-player__spectrogram-label {
@@ -131,6 +146,7 @@
 .audio-player__toggle:focus-visible,
 .audio-player__mute:focus-visible,
 .audio-player__spectrogram-toggle:focus-visible,
+.audio-analysis__toggle:focus-visible,
 .audio-player__seek:focus-visible,
 .audio-player__volume:focus-visible {
     outline: 3px solid var(--color-link);
@@ -217,6 +233,106 @@
     display: block;
     width: 100%;
     height: 100%;
+}
+
+/* Analysis panels (#76): EQ bars, stereo balance bar and loudness
+   metrics, rendered by player.js as plain HTML inside hidden-until-
+   toggled panels in the below-player section. The bars are
+   decoration (aria-hidden there); the band names, percentages and
+   levels are text, so the readouts work without canvas. */
+.audio-analysis__content {
+    margin-top: var(--spacing-xs);
+}
+
+.audio-analysis__content[hidden] {
+    display: none;
+}
+
+.audio-analysis__list {
+    list-style: none;
+    margin: 0 0 var(--spacing-xs);
+    padding: 0;
+}
+
+.audio-analysis__row {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    margin-bottom: var(--spacing-xs);
+}
+
+.audio-analysis__band-label {
+    flex: 0 0 11rem;
+    min-width: 0;
+}
+
+.audio-analysis__bar {
+    flex: 1 1 auto;
+    height: 10px;
+    background: #e9ecef;
+    border-radius: var(--border-radius-sm);
+    overflow: hidden;
+}
+
+.audio-analysis__bar-fill {
+    display: block;
+    height: 100%;
+    background: var(--color-primary-pink);
+}
+
+.audio-analysis__band-value {
+    flex: 0 0 3.5rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.audio-analysis__balance {
+    display: flex;
+    height: 12px;
+    border-radius: var(--border-radius-sm);
+    overflow: hidden;
+    background: #e9ecef;
+    margin-bottom: var(--spacing-xs);
+}
+
+.audio-analysis__balance-left {
+    display: block;
+    height: 100%;
+    background: var(--color-primary-pink);
+}
+
+.audio-analysis__balance-right {
+    display: block;
+    height: 100%;
+    background: var(--color-primary-orange);
+}
+
+.audio-analysis__metrics {
+    display: grid;
+    grid-template-columns: minmax(10rem, auto) 1fr;
+    gap: var(--spacing-xs) var(--spacing-sm);
+    margin: 0 0 var(--spacing-xs);
+}
+
+.audio-analysis__metrics dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.audio-analysis__description {
+    margin: 0 0 var(--spacing-xs);
+    font-weight: 600;
+}
+
+.audio-analysis__tip,
+.audio-analysis__note {
+    color: #666;
+    font-size: 0.9em;
+    margin: 0 0 var(--spacing-xs);
+}
+
+.audio-analysis__tip.is-warning {
+    color: #842029;
 }
 
 .audio-player__error {
@@ -350,6 +466,11 @@ body.has-pinned-player #backToTop {
         height: 160px;
     }
 
+    .audio-analysis__band-label {
+        flex-basis: 7.5rem;
+        font-size: 0.85em;
+    }
+
     .audio-player__volume {
         flex-basis: 64px;
     }
@@ -362,7 +483,8 @@ body.has-pinned-player #backToTop {
 @media (prefers-reduced-motion: reduce) {
     .audio-player__toggle,
     .audio-player__mute,
-    .audio-player__spectrogram-toggle {
+    .audio-player__spectrogram-toggle,
+    .audio-analysis__toggle {
         transition: none;
     }
 
