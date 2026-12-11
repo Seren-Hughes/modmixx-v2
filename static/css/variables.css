@@ -15,11 +15,13 @@
   --color-primary-cyan:  #34D3ED;
 
   /* Link and primary UI colours */
-  /* Burnt orange for text and filled accents: #F3682C is about 3.1:1 on
-     white, below WCAG AA for normal text, while #B83100 is 6.0:1 on white
-     (white text on it is also 6.0:1). The hover tone is darker still. */
-  --color-link: #B83100;
-  --color-link-hover: #8F3400;
+  /* Deep pink for text: brand hot pink #F82170 is only about 3.9:1 on
+     white, below WCAG AA for normal text, so links use it darkened to
+     #C2185B (5.9:1 on white; white text on it is also 5.9:1). The hover
+     tone #9D1245 is darker still at 8.1:1. Filled buttons keep the
+     brighter brand gradient instead (see components.css). */
+  --color-link: #C2185B;
+  --color-link-hover: #9D1245;
 
   /* Gradient Colours */
   --color-accent-1: #FFFCF0;
@@ -51,18 +53,20 @@
   --shadow-brand: 0 2px 8px rgba(248,33,112,0.08);
 
   /* Bootstrap 5.3 theme colours: point primary, links and secondary at
-     the brand charcoal and burnt orange instead of Bootstrap blue/grey.
+     the deep brand pink and charcoal instead of Bootstrap blue/grey.
      The -rgb triplets must match the hex values for rgba() uses. This
      recolours bg-primary/bg-secondary badges, btn-outline-primary,
-     text-primary, pagination and plain links without template changes. */
+     text-primary, pagination and plain links without template changes.
+     --bs-primary follows --color-link so badge/button text in white
+     keeps the AA contrast the deep pink was chosen for. */
   --bs-primary: var(--color-link);
-  --bs-primary-rgb: 184, 49, 0;
+  --bs-primary-rgb: 194, 24, 91;
   --bs-primary-text-emphasis: var(--color-link-hover);
   --bs-secondary: var(--color-text);
   --bs-secondary-rgb: 36, 52, 60;
   --bs-link-color: var(--color-link);
-  --bs-link-color-rgb: 184, 49, 0;
+  --bs-link-color-rgb: 194, 24, 91;
   --bs-link-hover-color: var(--color-link-hover);
-  --bs-link-hover-color-rgb: 143, 52, 0;
-  --bs-focus-ring-color: rgba(184, 49, 0, 0.25);
+  --bs-link-hover-color-rgb: 157, 18, 69;
+  --bs-focus-ring-color: rgba(194, 24, 91, 0.25);
 }
