@@ -28,6 +28,30 @@
         {% endif %}
         <section aria-labelledby="submissions-heading">
             <h2 id="submissions-heading" class="h5 mb-3">Submissions</h2>
+            <form method="get" class="d-flex align-items-end gap-3 flex-wrap mb-3">
+                <div>
+                    <label for="submission-sort" class="form-label">Sort submissions</label>
+                    <select id="submission-sort" name="sort" class="form-select">
+                        <option value="newest"{% if current_sort == "newest" %} selected{% endif %}>Newest first</option>
+                        <option value="oldest"{% if current_sort == "oldest" %} selected{% endif %}>Oldest first</option>
+                        <option value="title"{% if current_sort == "title" %} selected{% endif %}>Title A-Z</option>
+                        <option value="most_liked"{% if current_sort == "most_liked" %} selected{% endif %}>Most liked</option>
+                    </select>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox"
+                           id="submission-feedback-wanted"
+                           name="feedback_wanted"
+                           value="1"
+                           class="form-check-input"
+                           {% if feedback_wanted_only %}checked{% endif %}>
+                    <label for="submission-feedback-wanted" class="form-check-label">Feedback wanted only</label>
+                </div>
+                <button type="submit" class="btn btn-outline-primary btn-sm">Apply</button>
+                {% if feedback_wanted_only %}
+                    <a href="?sort={{ current_sort }}" class="text-decoration-none">Clear filter</a>
+                {% endif %}
+            </form>
             {% if submissions %}
                 <ul class="list-group mb-4">
                     {% for submission in submissions %}
@@ -40,6 +64,8 @@
                         </li>
                     {% endfor %}
                 </ul>
+            {% elif feedback_wanted_only %}
+                <p class="text-muted mb-4">No feedback-wanted submissions yet.</p>
             {% else %}
                 <p class="text-muted mb-4">No submissions yet.</p>
             {% endif %}
