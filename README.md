@@ -5,9 +5,9 @@
 ![Python](https://img.shields.io/badge/Python-3.12-blue?style=flat&logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-6.0.3-092E20?style=flat&logo=django&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=flat&logo=javascript&logoColor=black)
-![AWS](https://img.shields.io/badge/AWS-S3%20%7C%20Rekognition-FF9900?style=flat&logo=amazon-aws&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-S3-FF9900?style=flat&logo=amazon-aws&logoColor=white)
 ![Google OAuth](https://img.shields.io/badge/OAuth-Google-4285F4?style=flat&logoColor=white)
-![Perspective API](https://img.shields.io/badge/Google%20|%20Jigsaw-Perspective-4285F4?style=flat&logoColor=white)
+![OpenAI Moderations](https://img.shields.io/badge/OpenAI-Moderations%20API-412991?style=flat&logo=openai&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-336791?style=flat&logo=postgresql&logoColor=white)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5-7952B3?style=flat&logo=bootstrap&logoColor=white)
 ![Heroku](https://img.shields.io/badge/Heroku-430098?style=flat&logo=heroku&logoColor=white)
@@ -104,11 +104,16 @@ With its emphasis on inclusivity and authentic connection, modmixx has the poten
 
 - **Welcome Page**: Introduces users to the platform and its values.
 - **Navigation Bar**: Provides intuitive access to key sections.
-- **User Authentication**: Secure registration, login, and logout functionality.
-- **Track Uploads**: Allows users to upload tracks with metadata (title, DAW used, description, optional image).
-- **Main Feed**: Displays user uploads for discovery and engagement.
+- **User Authentication**: Secure registration, login, and logout functionality. After login, users without a completed profile go to profile setup; users with a profile go to their own profile page. A username is required for the profile URL. Logout is POST-only, and email verification is optional (`ACCOUNT_EMAIL_VERIFICATION = "optional"`).
+- **Track Uploads**: Allows users to upload tracks with metadata (title, DAW used, description, optional image, optional monthly-challenge link, and a "feedback wanted" flag). Audio is parsed with Mutagen before storage.
+- **Main Feed**: Displays user uploads for discovery and engagement — the first page shows the 5 newest approved tracks, then infinite scroll loads 5 more at a time. The feed can be filtered to feedback-wanted tracks (`?feedback_wanted=1`) or tracks from followed users (`?following=1`).
+- **Custom Audio Player**: Shared by the feed, track detail, and profile pages, with waveform visualisation and an optional spectrogram. Playback is driven by the `<audio>` element; waveform/spectrogram analysis fetches audio through a same-origin stream proxy (see Site Features).
 - **Commenting System**: Enables collaborative feedback on tracks.
-- **User Profiles**: Includes pronouns, bio, profile picture, and uploaded tracks.
+- **Likes & Reporting**: Users can like/unlike tracks and report tracks for staff review.
+- **User Profiles**: Includes pronouns, bio, profile picture, and uploaded tracks, plus one-way following of other users.
+- **Monthly Challenges**: Current-challenge page and challenge submission listings with sorting and a feedback-wanted filter.
+- **Direct Messaging**: Logged-in users can start conversations and exchange messages (blocking/reporting and email notifications are not yet implemented).
+- **Staff Dashboard**: Staff-only overview and moderation queue for pending tracks and profile pictures.
 - **Static Pages**: Includes About, Community Guidelines, and 404 pages.
 - **Contact Form**: Allows users to provide feedback or request support.
 
@@ -116,14 +121,12 @@ With its emphasis on inclusivity and authentic connection, modmixx has the poten
 
 ## Future Features
 
-- **Challenges**: Monthly creative prompts to inspire participation and experimentation.
 - **Learning Content**: Tutorials, masterclasses, and mentorship opportunities featuring a diverse range of artists and producers to ensure representation and broad perspectives.
-- **Social Features**: Follow/friend functionality with personalized feeds.
-- **Collaboration Tools**: Direct messaging and shared project spaces.
+- **Collaboration Tools**: Shared project spaces and collaboration requests (direct messaging itself is now implemented; see Core Features).
 - **Forum**: A dedicated space for sharing free resources and discussions.
 - **Blog Section**: Updates and insights from the community.
-- **Engagement Tools**: Like button (with hidden counts) and a report button for moderation.
-- **Video Integration**: Support for short performance video uploads and sharing.
+- **Messaging Safety & Notifications**: Blocking/reporting within direct messages, and email notifications for new messages, comments, and follows.
+- **Video Integration** *(deferred)*: Support for short performance video uploads and sharing. Deferred per `docs/video-track-research.md` — the recommendation there is not to schedule video build work unless video sharing becomes a stated user need.
 - **Listening Parties**: Real-time collaborative listening sessions. Recreating the feel of in-person jam sessions and open mic nights.
 
 
@@ -268,7 +271,7 @@ For a comprehensive view of the complete design process, brainstorming, and plan
 #### User Flow for Existing User Posting a Challenge Track
 ![User Flow for Existing User Posting a Challenge Track](docs/images/diagrams/user-flow-2.jpg)
 
-*Note: This user flow represents planned functionality for monthly challenges, which were strategically deferred from the MVP scope to prioritise core platform features. Challenge functionality provides greater community value once the platform has established its user base and proven engagement with core features. The challenges feature is planned for future development phases.*
+*Note: This user flow was drawn up when monthly challenges were strategically deferred from the MVP scope to prioritise core platform features. Monthly challenges have since been implemented after the MVP (see Core Features and Site Features).* 
 
 #### User Flow for User Commenting on a Track
 ![User Flow for User Commenting on a Track](docs/images/diagrams/user-flow-3.jpg)
@@ -489,7 +492,7 @@ The project was organised into themes, epics, and user stories to ensure a user-
 
 ### **Epic 2.1: Track Uploads**
 
-**Note:** Track tagging functionality was deferred to future releases.
+**Note:** Track tagging (the "feedback wanted" flag) was deferred from the MVP and has since been implemented; see Site Features.
 
 ### User Stories:
 
@@ -530,9 +533,9 @@ The project was organised into themes, epics, and user stories to ensure a user-
 | **3.1.2**    | *As a user, I want to see all my uploaded tracks in one place, so that I can track my creative progress.*       | 3          |
 
 
-### **Epic 3.2: Monthly Challenges** *(Removed from MVP Scope)*
+### **Epic 3.2: Monthly Challenges** *(Removed from MVP scope; implemented after the MVP)*
 
-**Strategic MVP Decision:** Monthly challenges were initially planned but strategically deferred from the MVP scope to prioritise core platform functionality. This feature provides maximum value when there's sufficient user adoption and content volume to create meaningful community engagement. The MVP focuses on establishing the foundational user experience authentication, track sharing, and community interaction which are prerequisites for successful challenge participation. Monthly challenges will be implemented in future releases once the platform has grown its user base and proven the core value proposition.
+**Strategic MVP Decision:** Monthly challenges were initially planned but strategically deferred from the MVP scope to prioritise core platform functionality. This feature provides maximum value when there's sufficient user adoption and content volume to create meaningful community engagement. The MVP focuses on establishing the foundational user experience authentication, track sharing, and community interaction which are prerequisites for successful challenge participation. Monthly challenges have since been implemented in a post-MVP release (see Core Features).
 
 ### User Stories:
 
@@ -734,14 +737,13 @@ Detailed iteration planning, retrospectives, and strategic decision-making were 
 
 ### Cloud Services & APIs
 - **AWS S3** - Cloud storage for audio files and images
-- **AWS Rekognition** - AI-powered image content moderation
-- **Google Perspective API** - Real-time toxicity detection for text content by Google & Jigsaw
+- **OpenAI Moderations API** - AI-powered content moderation for both text and uploaded images
 - **Gmail SMTP** - Email service for contact forms
 - **Boto3 1.40.1** - AWS SDK for Python
 
 ### File Processing
 - **Pillow 11.3.0** - Image processing and validation
-- **Mutagen 1.47.0** - Audio file metadata extraction and duration calculation
+- **Mutagen 1.47.0** - Audio file parsing/validation, metadata extraction and duration calculation
 - **Python-ULID 3.0.0** - Unique identifier generation for file naming
 
 ### Development & Deployment
@@ -819,7 +821,9 @@ The landing page introduces new visitors to the modmixx community with a clear v
 **Multi-Modal Registration System:**
 - **Email/Password Registration** - Traditional account creation with validation
 - **Google OAuth Integration** - One-click social authentication
-- **Profile Setup** - Immediate profile creation with username, display name, optional bio, pronouns, and profile image
+- **Profile Setup** - Immediate profile creation with username (required for the profile URL), display name, optional bio, pronouns, and profile image
+- **Login Redirect** - After login, users with no profile or no username are sent to profile setup; users with a completed profile are sent to their own profile page (`login_redirect`)
+- **Logout** - POST-only (`ACCOUNT_LOGOUT_ON_GET = False`); email verification is optional
 
 ### Main Feed
 
@@ -829,17 +833,18 @@ The landing page introduces new visitors to the modmixx community with a clear v
 
 **Comprehensive Upload Process:**
 - **Drag-and-Drop Interface** - Intuitive file selection with visual feedback
-- **Multi-Format Support** - Accepts various audio formats (MP3, WAV, M4A, etc.)
-- **Rich Metadata Collection** - Title, description, DAW used, optional cover art
-- **File Validation** - Security checks for file type, size, and content
+- **Multi-Format Support** - Accepts MP3, WAV, FLAC, M4A, AAC, and OGG audio (max 100MB); track images are JPG/PNG/WebP (max 10MB); profile images max 20MB
+- **Rich Metadata Collection** - Title, description (max 1000 characters), DAW used, optional cover art, optional monthly-challenge link, and a "feedback wanted" flag (display name max 50 characters)
+- **File Validation** - Security checks for file type (claimed content type and extension) and size, plus parsing the audio bytes with Mutagen — a non-audio file renamed to `.mp3` is rejected because it does not parse as audio
 - **AWS S3 Integration** - Secure cloud storage
-- **Audio Processing** - Automatic duration extraction
+- **Audio Processing** - Automatic duration extraction from the parsed audio
 
 
 **Content Moderation Pipeline:**
-- **Image Analysis** - AWS Rekognition for inappropriate visual content detection
-- **Text Moderation** - Google Perspective API for toxicity and inappropriate language detection
+- **Image Analysis** - OpenAI Moderations API (`tracks/services/moderation.py`, `scan_image_bytes`) for inappropriate visual content detection, gated by `IMAGE_MODERATION_ENABLED`
+- **Text Moderation** - OpenAI Moderations API (`core/utils.py`, `get_toxicity_score`) for toxicity and inappropriate language detection
 - **Multi-Layer Security** - File type validation, size limits, and content scanning
+- **Pending Review** - Content that fails image moderation is held as PENDING: hidden from other users, previewable by its owner, and visible in the staff moderation queue
 - **Admin Override** - Manual moderation capabilities for edge cases
 
 ### Main Feed with Intelligent Loading
@@ -865,6 +870,8 @@ The main feed implements a performance-optimised loading strategy that balances 
 **Technical Implementation:**
 - **Intersection Observer API** - Efficient scroll detection without performance impact 
 - **Loading States** - Visual feedback during content fetching
+- **Feed Filters** - `?feedback_wanted=1` narrows the feed to tracks flagged "feedback wanted"; `?following=1` narrows it to tracks from users the signed-in user follows (one-way following)
+- **Accurate Counts** - Comment and like counts are annotated with `distinct=True` so joining both relations cannot inflate either count
 
 **Navigation Enhancement:**
 
@@ -873,6 +880,16 @@ The main feed implements a performance-optimised loading strategy that balances 
 - **Back to Top Button** - Smooth scroll functionality for long feeds
 - **Dynamic Visibility** - Appears/disappears based on scroll position
 - **Accessibility Compliance** - Keyboard navigation support
+
+### Custom Audio Player, Waveform & Spectrogram
+
+A single custom player (`static/js/player.js`) is shared by the feed, track detail, and profile pages:
+
+- **One track at a time** - Starting playback on any player pauses the others, whichever page surface started it
+- **Waveform** - Peaks are decoded from the track's audio bytes with an `OfflineAudioContext` and cached per track; playback and waveform decoding never share a path, so a decode failure cannot mute a track
+- **Spectrogram** - An optional per-player toggle routes playback through Web Audio (`MediaElementSource` → `AnalyserNode`) to draw a live spectrogram; toggling it off only hides the canvas
+- **Same-origin stream proxy** - Audio and images are stored publicly in S3, but the bucket has no CORS policy (`AWS_QUERYSTRING_AUTH=False` in `modmixx/settings.py`, and no `Access-Control-Allow-Origin` response), so cross-origin Web Audio analysis would produce silence. Analysis therefore fetches through the same-origin endpoint `/tracks/api/<slug>/audio-stream/` (`track_audio_stream`), which streams the stored file inline for signed-in members viewing an approved track (or the track's owner). Plain playback needs no CORS headers and does not go through the proxy until the spectrogram is enabled
+- **No-JS fallback** - Without JavaScript the custom controls stay hidden and the native `<audio>` controls show instead
 
 ### Track Detail Page
 **Full description of the track and its dedicated comments section**
@@ -907,37 +924,38 @@ _Only the user who uploaded the track can see delete option_
 
 - **Real-Time Validation** - Immediate feedback on comment length and content
 - **Edit/Delete Functionality** - User control over their contributions
-- **Moderation Integration** - Google Perspective API powered content filtering for community safety
+- **Moderation Integration** - OpenAI Moderations API powered content filtering for community safety
+- **Inert Markup** - HTML tags in comments are stored as plain text rather than rejected; templates autoescape comment content and the edit script sets `textContent`, so markup displays as inert text
 - **Responsive Design** - Optimised for mobile and desktop interaction
 
 ### AI-Powered Content Moderation
 
-**Multi-Service Moderation Pipeline:**
+**Single-Provider Moderation Pipeline (OpenAI Moderations API):**
 
-**Image Content Analysis:**
-- **AWS Rekognition Integration** - Detects inappropriate visual content
-- **Confidence Thresholding** - Configurable sensitivity levels (default: 80%)
-- **Category Detection** - Identifies harmful content categories
-- **Admin Dashboard** - Review and override moderation decisions
-
-_In addition to regular default settings of AWS Rekognition of inappropriate content detection, images of smoking have been added to the configuration for testing purposes. A demonstration of this feature is shown below:_
-
-![rekognition moderation](docs/images/test-screenshots/gifs/smoking-moderation.gif)
-
-_Confidence settings have been configured to high sensitivity mode for testing purposes. Below is a demonstration of a cheese plant image being flagged for pending review:_
-
-![rekognition moderation](docs/images/test-screenshots/gifs/cheese-plant-pending-moderation.gif)
-
-_**These settings are not for a production launch and will be less extreme in a live environment**._
+Text and images are both moderated by the **OpenAI Moderations API** (model defaults to `omni-moderation-latest`, set with `OPENAI_API_KEY` / optional `OPENAI_MODERATION_MODEL`). AWS S3 remains the storage provider only — it no longer provides moderation. Both paths use a 5-second timeout with no retries and **fail open**: if the API call fails, the submission is allowed and only the exception type is logged (never the API key or request details).
 
 **Text Content Analysis:**
-- **Google Perspective API** - Real-time toxicity detection
-- **Multiple Attribute Analysis** - Toxicity and severe toxicity
-- **Instant User Feedback** - Immediate toxic post prevention and user feedback for potentially harmful content
+- **OpenAI Moderations API** - Real-time toxicity detection (`core/utils.py`, `get_toxicity_score`)
+- **Threshold** - Callers compare the highest category score against `> 0.7`; above that the text is rejected with a "may contain inappropriate language" (comments: "toxic language") error
+- **Instant User Feedback** - Immediate toxic post prevention and user feedback for potentially harmful content, applied to display names, bios, pronouns, usernames, track titles/descriptions, comments, and messages
 
-![Perspective toxic flagging](docs/images/screenshots/toxic-comment-user-feedback.gif)
+![OpenAI toxic flagging — historical demonstration recorded with the previous provider; a recapture with the current provider is needed](docs/images/screenshots/toxic-comment-user-feedback.gif)
 
-_Perspective API detects not only toxic language but also the perceived toxicity of user comments in real-time. The example above shows how a potentially toxic comment "your music is rubbish" is flagged. The user is notified instantly and prevented from posting it. When the comment is then changed to "your music is great", it is successfully posted._
+_The demonstration above was recorded with the previous moderation provider and shows the same user-facing behaviour the OpenAI integration keeps: a potentially toxic comment such as "your music is rubbish" is flagged, the user is notified instantly and prevented from posting it, and when the comment is changed to "your music is great" it is successfully posted. New screenshots/GIFs recorded against the OpenAI Moderations API are still needed._
+
+**Image Content Analysis:**
+- **OpenAI Moderations API Integration** - Detects inappropriate visual content (`tracks/services/moderation.py`, `scan_image_bytes`), gated by `IMAGE_MODERATION_ENABLED`
+- **Tiered Thresholds** - Illicit categories (`illicit`, `illicit/violent`) flag at 99%; sexual/violence/hate categories flag at 85%; everything else flags at 80%
+- **Category Detection** - Identifies harmful content categories, stored as moderation labels
+- **Staff Dashboard** - Review and override moderation decisions in the staff moderation queue
+
+![Image moderation demonstration — historical demonstration recorded with the previous provider; a recapture with the current provider is needed](docs/images/test-screenshots/gifs/smoking-moderation.gif)
+
+_The GIF above is a historical demonstration of a flagged image recorded with the previous provider. Image moderation now runs through the OpenAI Moderations API tiers described above, so a new demonstration GIF recorded against the current provider is needed._
+
+![Image moderation demonstration — historical demonstration recorded with the previous provider; a recapture with the current provider is needed](docs/images/test-screenshots/gifs/cheese-plant-pending-moderation.gif)
+
+_The GIF above likewise shows the pending-review flow (flagged content held as PENDING, hidden from other users but previewable by its owner and visible to staff) as recorded with the previous provider; it should be recaptured against the current OpenAI tiers._
 
 ### User Profile Management
 
@@ -945,12 +963,37 @@ _Perspective API detects not only toxic language but also the perceived toxicity
 - **Identity Expression** - Pronouns field, bio, profile images
 - **Creative Portfolio** - Automatic display of user's uploaded tracks
 - **Profile Customisation** - Image upload with validation and processing
-- **Social Features Ready** - Architecture supports future follow/friend functionality
+- **Following** - One-way following (like Instagram/X): follow/unfollow from a profile, with follower/following counts; no approval step and no separate follower feeds beyond the `?following=1` feed filter
 
 ![User Profile Page](docs/images/screenshots/user-profile-page.png)
 
 _Edit profile features are only available on users own profile page_
 ![Users own profile page](docs/images/screenshots/users-profile-edit-features.png)
+
+### Monthly Challenges
+
+- **Current Challenge Page** - Shows the current monthly challenge and its approved submissions
+- **Challenge Detail Pages** - Past challenges remain browsable with their submissions
+- **Submissions** - Tracks can be linked to a challenge at upload/edit; only approved submissions are listed, so pending or rejected tracks never surface through a challenge page
+- **Sorting & Filtering** - Submissions can be sorted newest, oldest, by title, or most liked (`?sort=`), and narrowed to "feedback wanted" submissions; an unrecognised sort value falls back to newest
+
+### Likes, Reporting & Feedback Wanted
+
+- **Likes** - POST-only like/unlike toggle on the feed and track pages, with a per-user uniqueness constraint so a track cannot be double-counted; AJAX callers get the new state and count as JSON
+- **Reporting** - Users can report a track with an optional reason (capped at 500 characters); reports go to the staff moderation queue and are not publicly attributed to the reporter
+- **Feedback Wanted** - Uploaders can flag a track as open to feedback; flagged tracks carry a "Feedback wanted" badge and can be isolated in the feed (`?feedback_wanted=1`), profile, and challenge submissions
+
+### Direct Messaging
+
+- **Inbox & Threads** - Logged-in users get an inbox of conversations and per-thread views with read/unread state
+- **Starting Conversations** - A conversation can be started from another user's profile; messages are moderated with the same OpenAI text check (`> 0.7`) as other user text, and bodies are capped at 1000 characters
+- **Not Yet Implemented** - Message blocking/reporting and email notifications for new messages are future work (see Future Features)
+
+### Staff Dashboard & Moderation Queue
+
+- **Overview** - Staff-only (`staff_member_required`, the same gate as the Django admin) dashboard showing pending track/profile counts, totals, and the most recent tracks and comments
+- **Moderation Queue** - Pending tracks and profile pictures listed separately for review, with approve/reject actions and an image re-scan; approving or rejecting updates the item's moderation status immediately
+- **Pending Visibility** - Pending content is hidden from other users, previewable by its owner (with a "pending moderation" notice), and visible here to staff — it is not deleted or hidden from everyone
 
 ### Static Information Pages
 
@@ -969,7 +1012,8 @@ _Edit profile features are only available on users own profile page_
 
 **User Support Infrastructure:**
 - **Contact Form** - Direct communication channel with site administrators with email confirmation
-- **Anti-Spam Protection** - Honeypot field and validation
+- **Email Flow** - The admin notification is sent from the site address (`DEFAULT_FROM_EMAIL`, i.e. `EMAIL_HOST_USER`) with the visitor's address in Reply-To (Gmail rejects mail claiming to be from the visitor); the message is saved, a confirmation email is sent to the visitor from the site address, and the view then redirects (POST-redirect-GET) to the success page so a refresh does not resubmit the form
+- **Anti-Spam Protection** - Honeypot field and validation, plus reCAPTCHA v3; the contact form has no toxicity moderation
 - **User Feedback** - Success/error messaging with clear next steps
 - **Responsive Design** - Accessible across all device types
 
@@ -1003,12 +1047,12 @@ _Edit profile features are only available on users own profile page_
 
 ### Security & Data Protection
 
-- **File Upload Security** - Type validation, size limits
-- **User Authentication** - Secure password handling and session management
+- **File Upload Security** - Type validation (audio bytes parsed with Mutagen), size limits
+- **User Authentication** - Secure password handling and session management; logout is POST-only and email verification is optional
 - **CSRF Protection** - Django built-in cross-site request forgery prevention
 - **SQL Injection Prevention** - ORM-based database queries
-- **Content Security Policy** - XSS attack prevention
-- **Secure Headers** - HTTPS enforcement and security header configuration
+- **Content Security Policy** - A `SECURE_CSP` header is sent by `ContentSecurityPolicyMiddleware`: `default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri`/`form-action 'self'`, with explicit allowlists for the Bootstrap/FontAwesome CDNs, Google Fonts/reCAPTCHA, and S3 media. `'unsafe-inline'` is still present in `script-src` and `style-src` as known debt: it is needed for the `style=""` attributes across the templates and the `onclick` handlers in the social-account templates, and removing it means moving that inline code out first
+- **Secure Headers & Cookies** - In production (`DEBUG=False`): SSL redirect and proxy HTTPS header, HSTS for one year including subdomains (`SECURE_HSTS_PRELOAD` deliberately off), and Django's secure cookie defaults; `SECURE_CONTENT_TYPE_NOSNIFF` and `X-Frame-Options: DENY` are always on, and the secure settings stay off in development because they only work over HTTPS
 
 ---
 
@@ -1018,8 +1062,8 @@ _Edit profile features are only available on users own profile page_
 - Git
 - GitHub account
 - Heroku account
-- AWS account
-- Google Cloud account (for Perspective API)
+- AWS account (S3 storage only)
+- OpenAI account with an API key (Moderations API for text and image moderation)
 
 ---
 
@@ -1183,22 +1227,12 @@ python manage.py runserver
 ```
 
 **CORS Configuration:**
-```json
-[
-  {
-    "AllowedHeaders": ["*"],
-    "AllowedMethods": ["GET", "POST", "PUT"],
-    "AllowedOrigins": ["*"],
-    "ExposeHeaders": []
-  }
-]
-```
+No CORS policy is configured on the bucket, and none is needed by the application: media is served from public S3 URLs (`AWS_QUERYSTRING_AUTH=False`), plain `<audio>` playback needs no CORS headers, and the Web Audio waveform/spectrogram analysis fetches bytes through the same-origin `/tracks/api/<slug>/audio-stream/` proxy instead of reading S3 cross-origin (see Custom Audio Player above).
 
 ### 3.3 IAM User
 1. IAM → **Users** → **Add user** (`django-s3-user`) → **Programmatic access**.
 2. Attach policies:
    - `AmazonS3FullAccess`
-   - `AmazonRekognitionReadOnlyAccess`
 3. Save **Access Key ID** and **Secret Access Key**.
 
 ---
@@ -1209,7 +1243,6 @@ python manage.py runserver
 1. Google Cloud Console → create/select a project.
 2. **APIs & Services → Library**: enable
    - **Google+ API** (for OAuth)
-   - **Perspective Comment Analyzer API**
 3. **APIs & Services → Credentials**:
    - **Create Credentials → OAuth 2.0 Client ID** (type: **Web application**).
    - Configure consent screen (External) and required fields.
@@ -1218,11 +1251,10 @@ python manage.py runserver
      - `https://your-heroku-app.herokuapp.com/accounts/google/login/callback/`
 4. Save **Client ID** and **Client Secret**.
 
-### 4.2 Perspective API
-1. Ensure **Perspective Comment Analyzer API** is enabled.
-2. **Credentials → Create Credentials → API Key**.
-3. Restrict key: **API restrictions → Perspective Comment Analyzer API**.
-4. Save the API key.
+### 4.2 OpenAI Moderations API
+1. Create an API key in the OpenAI dashboard.
+2. Save it as `OPENAI_API_KEY` (see Environment Variables). The model defaults to `omni-moderation-latest` and can be overridden with `OPENAI_MODERATION_MODEL`.
+3. Image moderation runs through the same API and can be switched off with `IMAGE_MODERATION_ENABLED=false`; text moderation fails open (logged by exception type only) with no key.
 
 ---
 
@@ -1238,7 +1270,9 @@ Ensure you have these files in your project root:
 - **Procfile** containing:
   ```
   web: gunicorn modmixx.wsgi
+  release: python manage.py migrate
   ```
+  The `release` command runs migrations automatically on every deploy.
 - **runtime.txt** containing:
   ```
   python-3.12
@@ -1297,7 +1331,7 @@ heroku login
 2. **What this means**: Every time you push to GitHub, Heroku automatically updates your live site
 
 **Important Considerations:**
-- **Testing recommended**: Set up automated tests to ensure code quality before automatic deployment. _(tests are planned for future development of this project)._
+- **Testing**: Automated tests run in GitHub Actions (`.github/workflows/tests.yml`) on every push and pull request — Django system check, deploy check, and the test suite — so "Wait for CI to pass before deploy" can be enabled safely. See TESTING.md, "Automated Tests".
 - **Security**: Always use environment variables for sensitive data (see section 7: Environment Variables Reference)
 - **Branch protection**: Consider enabling branch protection rules on GitHub for additional safety
 
@@ -1324,11 +1358,11 @@ heroku login
 |AWS_REGION                     |eu-west-1                         |
 |SOCIAL_AUTH_GOOGLE_OAUTH2_KEY  |your-google-client-id             |
 |SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET|your-google-client-secret         |
-|PERSPECTIVE_API_KEY            |your-perspective-api-key          |
+|OPENAI_API_KEY                 |your-openai-api-key               |
+|OPENAI_MODERATION_MODEL        |omni-moderation-latest _(optional)_|
 |EMAIL_HOST_USER                |your-gmail-address                |
 |EMAIL_HOST_PASSWORD            |your-gmail-app-password           |
 |IMAGE_MODERATION_ENABLED       |true                              |
-|REKOG_MIN_CONFIDENCE          |80                                |
 
 4. Click **Add** after entering each key-value pair
 
@@ -1352,18 +1386,17 @@ heroku config:set AWS_ACCESS_KEY_ID="your-aws-access-key"
 heroku config:set AWS_SECRET_ACCESS_KEY="your-aws-secret-key"
 heroku config:set AWS_REGION="eu-west-1"
 
-# Google OAuth & Perspective API
+# Google OAuth
 heroku config:set SOCIAL_AUTH_GOOGLE_OAUTH2_KEY="your-google-client-id"
 heroku config:set SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET="your-google-client-secret"
-heroku config:set PERSPECTIVE_API_KEY="your-perspective-api-key"
+
+# OpenAI Moderations API (text and images)
+heroku config:set OPENAI_API_KEY="your-openai-api-key"
+heroku config:set IMAGE_MODERATION_ENABLED="true"
 
 # Email
 heroku config:set EMAIL_HOST_USER="your-gmail-address"
 heroku config:set EMAIL_HOST_PASSWORD="your-gmail-app-password"
-
-# Rekognition
-heroku config:set IMAGE_MODERATION_ENABLED="true"
-heroku config:set REKOG_MIN_CONFIDENCE="80"
 ```
 
 
@@ -1429,16 +1462,14 @@ os.environ.setdefault("AWS_REGION", "eu-west-1")
 os.environ.setdefault("SOCIAL_AUTH_GOOGLE_OAUTH2_KEY", "your-actual-google-client-id")
 os.environ.setdefault("SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET", "your-actual-google-client-secret")
 
-# Google Perspective API
-os.environ.setdefault("PERSPECTIVE_API_KEY", "your-actual-perspective-key")
+# OpenAI Moderations API (text and images)
+os.environ.setdefault("OPENAI_API_KEY", "your-actual-openai-key")
+os.environ.setdefault("OPENAI_MODERATION_MODEL", "omni-moderation-latest")
+os.environ.setdefault("IMAGE_MODERATION_ENABLED", "true")
 
 # Email
 os.environ.setdefault("EMAIL_HOST_USER", "your-actual-email")
 os.environ.setdefault("EMAIL_HOST_PASSWORD", "your-actual-app-password")
-
-# AWS Rekognition
-os.environ.setdefault("IMAGE_MODERATION_ENABLED", "true")
-os.environ.setdefault("REKOG_MIN_CONFIDENCE", "80")
 ```
 
 ---
@@ -1465,24 +1496,22 @@ This project underwent comprehensive testing including manual functionality test
 
 ### User Experience Improvements
 - **Dark Mode Toggle** - User preference settings for light/dark theme switching
-- **Custom Audio Player** - Enhanced player controls using Web Audio API with audio waveform visualisation and potentially a [spectrogram](https://en.wikipedia.org/wiki/Spectrogram) display for mixing analysis tools
 - **Mobile App** - iOS/Android app for improved mobile experience 
 - **Version Control for Tracks** - Track revision history showing creative evolution
-- **Notifications System** - Real-time updates for comments, follows, and challenges
-- **Reporting System** - User-friendly tools for reporting inappropriate content or behaviour
+- **Notifications System** - Email notifications for new messages, comments, and follows (not yet implemented), plus in-app updates for comments, follows, and challenges
+- **Video Integration** *(deferred)* - Short performance video uploads. Deferred per `docs/video-track-research.md`: do not schedule build work unless video sharing becomes a stated user need
 
 ### Community & Social Features
-- **Monthly Challenges System** - Creative prompts to inspire participation and experimentation
 - **Learning Content Hub** - Tutorials, masterclasses, and workshops featuring diverse artists and producers
-- **Social Features** - Follow/friend functionality with personalised feeds
-- **Collaboration Tools** - Direct messaging, shared project spaces, and collaboration requests
+- **Shared Project Spaces** - Collaboration requests and shared project spaces (direct messaging, following, and monthly challenges are now implemented; see Core Features)
+- **Messaging Safety** - Blocking and reporting within direct messages
 - **Forum Integration** - Dedicated spaces for sharing resources, tips, and discussions
 - **Listening Parties** - Real-time collaborative listening sessions 
 
 ### Enhanced Administration & Moderation
-- **Advanced Admin Dashboard** - Comprehensive content management with analytics and user engagement metrics
+- **Advanced Admin Dashboard** - Analytics and user-engagement metrics on top of the implemented staff dashboard overview
 - **Contact Form Management** - Admin panel integration allowing direct email replies to user inquiries with conversation threading
-- **Enhanced Moderation Tools** - Bulk actions, automated flagging rules, and improved moderation queue management
+- **Enhanced Moderation Tools** - Bulk actions and automated flagging rules on top of the implemented moderation queue
 - **User Management System** - Advanced user roles, suspension capabilities, and community guideline enforcement tools
 - **Content Analytics** - Track engagement patterns, popular content types, and community growth metrics
 
@@ -1502,7 +1531,7 @@ _These enhancements were discussed with my mentor Daniel Hamilton, who shared va
 
 ### Business & Scalability
 - **Beta Testing Program** - Controlled scalability testing with early user feedback collection
-- **Cost Optimisation** - Alternative moderation APIs (e.g., [OpenAI's multimodal moderation API](https://openai.com/index/upgrading-the-moderation-api-with-our-new-multimodal-moderation-model/)) and storage solutions
+- **Cost Optimisation** - Review moderation API usage/costs (text and image moderation now run through the [OpenAI Moderations API](https://openai.com/index/upgrading-the-moderation-api-with-our-new-multimodal-moderation-model/)) and storage solutions
 - **Partnership Integration** - Hardware/software brand partnerships with gear showcasing and affiliate programs
 - **Paid Features** - Optional paid tiers for increased storage, masterclasses, and exclusive content access (but at a reasonable price point to ensure accessibility and _always maintaining free high value resources for all users_ . Community first.)
 - **Scholarship Program** - Funded workshops and masterclasses for creators facing barriers to entry, including those from low-income backgrounds and underrepresented groups in music production. As a platform built from personal experience in the music industry, supporting accessible learning opportunities and fostering inclusivity in the community is fundamental to the modmixx mission.
@@ -1571,8 +1600,8 @@ All demo tracks sourced from [Pixabay](https://pixabay.com/music/) under Creativ
 - **[Django AJAX Handling](https://www.geeksforgeeks.org/python/handling-ajax-request-in-django/)** - Asynchronous requests
 
 #### Third-Party Services & APIs
-- **[Google Perspective API](https://developers.perspectiveapi.com/s/docs-enable-the-api?language=en_US)** - Content moderation integration
-- **[AWS Documentation](https://docs.aws.amazon.com/)** - S3 storage and Rekognition services
+- **[OpenAI Moderations API](https://platform.openai.com/docs/guides/moderation)** - Text and image content moderation integration
+- **[AWS Documentation](https://docs.aws.amazon.com/)** - S3 storage services
 
 #### Development Tools & Quality
 - **[GitHub Sub-Issues Tutorial](https://practicaldev-herokuapp-com.freetls.fastly.net/keracudmore/create-sub-issues-in-github-issues-409m)** - Project management by Kera Cudmore
