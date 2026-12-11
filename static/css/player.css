@@ -90,17 +90,10 @@
     background: var(--color-accent-3);
 }
 
-/* Pressed state for the spectrogram toggle (aria-pressed is set by
-   player.js); the toggle now sits in the audio-analysis section
-   below the player (#94), keeping its visible label there. */
-.audio-player__spectrogram-toggle[aria-pressed="true"] {
-    background: var(--color-primary-pink);
-    border-color: transparent;
-    color: #fff;
-}
-
-/* Expanded state for the analysis toggles (#76, aria-expanded is set
-   by player.js), matching the spectrogram toggle's pressed look. */
+/* Expanded state for every analysis toggle (aria-expanded is set
+   by player.js, #107: the spectrogram toggle follows the same
+   semantics as the EQ/stereo/loudness toggles, not aria-pressed). */
+.audio-player__spectrogram-toggle[aria-expanded="true"],
 .audio-analysis__toggle[aria-expanded="true"] {
     background: var(--color-primary-pink);
     border-color: transparent;
@@ -205,6 +198,20 @@
    stay hidden (see .audio-player:not(.is-enhanced) above). */
 .audio-player:not(.is-enhanced) ~ .audio-analysis {
     display: none;
+}
+
+/* One row of analysis toggles above the panels (#107). The row wraps
+   on medium widths and stacks full-width below 576px (see the narrow
+   media query) so labels stay readable instead of squeezing. */
+.audio-analysis__toggles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-xs);
+}
+
+.audio-analysis__panel {
+    margin-top: var(--spacing-sm);
 }
 
 /* Spectrogram strip (track detail only, #75), drawn by player.js
@@ -443,6 +450,14 @@ body.has-pinned-player #backToTop {
 /* Narrow screens: let the seek slider take a full row of its own so it
    stays a usable target, and shrink the volume slider to match. */
 @media (max-width: 576px) {
+    /* Analysis toggles stack full-width on narrow screens (#107)
+       rather than wrapping into short centred rows, so each label
+       keeps a full tap target and none is clipped. */
+    .audio-analysis__toggles {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
     .audio-player__seek {
         order: 10;
         flex-basis: 100%;

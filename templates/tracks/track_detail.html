@@ -108,25 +108,55 @@
                     </div>
                     <!-- Audio analysis (#94): analysis tools sit below
                          the player in their own section, not inside its
-                         controls row, so the spectrogram gets full width
-                         and future tools (#76) can add sibling panels
-                         here without restructuring the player. The
-                         spectrogram toggle and graph keep their
-                         player.js hooks and are paired by
-                         aria-controls/id (see bindPlayer in player.js)
-                         now that they live outside [data-audio-player]. -->
+                         controls row, so the spectrogram gets full width.
+                         All four tool toggles share one row above the
+                         panels (#107; they wrap/stack on narrow screens),
+                         and each toggle is paired with its panel by
+                         aria-controls/id and aria-expanded (see
+                         bindPlayer in player.js) now that they live
+                         outside [data-audio-player]. Toggles stay
+                         independent: several panels can be open at once. -->
                     <section class="audio-analysis mt-4" data-audio-analysis>
                         <h2 class="h5 audio-analysis__title">Audio analysis</h2>
-                        <div class="audio-analysis__panel mt-2" data-audio-analysis-panel="spectrogram">
+                        <div class="audio-analysis__toggles mt-2">
                             <button type="button"
                                     class="audio-player__spectrogram-toggle"
                                     data-player-spectrogram-toggle
                                     aria-label="Show spectrogram for {{ track.title }}"
-                                    aria-pressed="false"
+                                    aria-expanded="false"
                                     aria-controls="spectrogram-{{ track.slug }}">
                                 <span aria-hidden="true"><i class="fa fa-wave-square"></i></span>
                                 <span class="audio-player__spectrogram-label">Spectrogram</span>
                             </button>
+                            <button type="button"
+                                    class="audio-analysis__toggle"
+                                    data-player-analysis-toggle="eq"
+                                    aria-label="Show EQ analysis for {{ track.title }}"
+                                    aria-expanded="false"
+                                    aria-controls="analysis-eq-{{ track.slug }}">
+                                <span aria-hidden="true"><i class="fa fa-sliders-h"></i></span>
+                                <span class="audio-analysis__toggle-label">EQ energy by band</span>
+                            </button>
+                            <button type="button"
+                                    class="audio-analysis__toggle"
+                                    data-player-analysis-toggle="stereo"
+                                    aria-label="Show stereo width for {{ track.title }}"
+                                    aria-expanded="false"
+                                    aria-controls="analysis-stereo-{{ track.slug }}">
+                                <span aria-hidden="true"><i class="fa fa-expand"></i></span>
+                                <span class="audio-analysis__toggle-label">Stereo width</span>
+                            </button>
+                            <button type="button"
+                                    class="audio-analysis__toggle"
+                                    data-player-analysis-toggle="loudness"
+                                    aria-label="Show loudness and headroom for {{ track.title }}"
+                                    aria-expanded="false"
+                                    aria-controls="analysis-loudness-{{ track.slug }}">
+                                <span aria-hidden="true"><i class="fa fa-volume-up"></i></span>
+                                <span class="audio-analysis__toggle-label">Loudness and headroom</span>
+                            </button>
+                        </div>
+                        <div class="audio-analysis__panel" data-audio-analysis-panel="spectrogram">
                             <!-- Static spectrogram drawn by player.js from
                                  the decoded stream audio (see player.js);
                                  hidden until its toggle is pressed. Detail
@@ -140,20 +170,10 @@
                                         aria-hidden="true"></canvas>
                             </div>
                         </div>
-                        <div class="audio-analysis__panel mt-2" data-audio-analysis-panel="eq">
-                            <button type="button"
-                                    class="audio-analysis__toggle"
-                                    data-player-analysis-toggle="eq"
-                                    aria-label="Show EQ analysis for {{ track.title }}"
-                                    aria-expanded="false"
-                                    aria-controls="analysis-eq-{{ track.slug }}">
-                                <span aria-hidden="true"><i class="fa fa-sliders-h"></i></span>
-                                <span class="audio-analysis__toggle-label">EQ energy by band</span>
-                            </button>
+                        <div class="audio-analysis__panel" data-audio-analysis-panel="eq">
                             <!-- EQ energy by band (#76), computed lazily
                                  by player.js from the decoded stream
-                                 audio on first toggle and rendered as
-                                 accessible HTML bars; hidden until then.
+                                 audio on first toggle; hidden until then.
                                  Detail page only, like the spectrogram. -->
                             <div class="audio-analysis__content"
                                  id="analysis-eq-{{ track.slug }}"
@@ -162,16 +182,7 @@
                                 <div data-analysis-body></div>
                             </div>
                         </div>
-                        <div class="audio-analysis__panel mt-2" data-audio-analysis-panel="stereo">
-                            <button type="button"
-                                    class="audio-analysis__toggle"
-                                    data-player-analysis-toggle="stereo"
-                                    aria-label="Show stereo width for {{ track.title }}"
-                                    aria-expanded="false"
-                                    aria-controls="analysis-stereo-{{ track.slug }}">
-                                <span aria-hidden="true"><i class="fa fa-expand"></i></span>
-                                <span class="audio-analysis__toggle-label">Stereo width</span>
-                            </button>
+                        <div class="audio-analysis__panel" data-audio-analysis-panel="stereo">
                             <!-- Stereo width (#76): correlation and
                                  left/right balance from the decoded
                                  channel data, computed lazily on first
@@ -183,16 +194,7 @@
                                 <div data-analysis-body></div>
                             </div>
                         </div>
-                        <div class="audio-analysis__panel mt-2" data-audio-analysis-panel="loudness">
-                            <button type="button"
-                                    class="audio-analysis__toggle"
-                                    data-player-analysis-toggle="loudness"
-                                    aria-label="Show loudness and headroom for {{ track.title }}"
-                                    aria-expanded="false"
-                                    aria-controls="analysis-loudness-{{ track.slug }}">
-                                <span aria-hidden="true"><i class="fa fa-volume-up"></i></span>
-                                <span class="audio-analysis__toggle-label">Loudness and headroom</span>
-                            </button>
+                        <div class="audio-analysis__panel" data-audio-analysis-panel="loudness">
                             <!-- Loudness/headroom (#76): peak and average
                                  (RMS) levels from the decoded audio,
                                  computed lazily on first toggle; hidden
