@@ -1,9 +1,33 @@
 import re
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
+# Dummy Google app: CI and fresh checkouts have no real
+# SOCIAL_AUTH_GOOGLE_OAUTH2_KEY/SECRET, and allauth cannot build
+# the redirect URL with a None client_id. This keeps the POST
+# test environment-independent; nothing real is needed because
+# the redirect to Google is never followed.
+TEST_PROVIDERS = {
+    "google": {
+        "APP": {
+            "client_id": "test-client-id",
+            "secret": "test-secret",
+        },
+        "SCOPE": [
+            "profile",
+            "email",
+        ],
+        "AUTH_PARAMS": {
+            "access_type": "online",
+            "prompt": "select_account consent",
+        },
+        "VERIFIED_EMAIL": True,
+    }
+}
 
+
+@override_settings(SOCIALACCOUNT_PROVIDERS=TEST_PROVIDERS)
 class GoogleLoginButtonTests(TestCase):
     """Check the Google buttons post straight to Google sign-in."""
 
