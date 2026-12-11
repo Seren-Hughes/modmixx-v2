@@ -43,4 +43,6 @@ urlpatterns = [
     path("challenges/", include("challenges.urls")),
     # Direct messages between users
     path("messages/", include("messaging.urls")),
+    # News and blog articles
+    path("blog/", include("blog.urls")),
 ]

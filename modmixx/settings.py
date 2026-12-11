@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     "challenges",  # App for monthly challenges
     "messaging",  # App for direct messages between users
     "dashboard",  # Staff-only dashboard overview
+    "blog",  # News and blog feed written by staff in the admin
     "storages",  # For AWS S3 storage
     "django_recaptcha",  # For reCAPTCHA integration in forms
 ]

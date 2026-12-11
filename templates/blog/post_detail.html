@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title }} | modmixx{% endblock %}
+{% block content %}
+    <div class="container mt-4">
+        <p class="mb-3">
+            <a href="{% url 'blog:post_list' %}" class="text-decoration-none">&larr; All articles</a>
+        </p>
+        <article>
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                <span class="badge bg-secondary">{{ post.get_category_display }}</span>
+                {% if post.is_sponsored %}
+                    <span class="badge bg-warning text-dark">Sponsored</span>
+                {% endif %}
+                {% if post.status == "draft" %}
+                    <span class="badge bg-danger">Draft</span>
+                {% endif %}
+            </div>
+            <h1 class="mb-2">{{ post.title }}</h1>
+            <p class="text-muted mb-4">
+                by {{ post.author.profile.display_name|default:post.author.profile.username|default:post.author.email }}
+                &middot;
+                {% if post.published_at %}
+                    {{ post.published_at|date:"j F Y" }}
+                {% else %}
+                    {{ post.created_at|date:"j F Y" }}
+                {% endif %}
+            </p>
+            {% if post.is_sponsored %}
+                <p class="alert alert-warning" role="note">
+                    Sponsored post: this article was paid for by a sponsor.
+                </p>
+            {% endif %}
+            {# Body is plain text: linebreaks keeps it autoescaped,
+               so markup in a post renders as text, never as HTML. #}
+            <div class="mb-4">{{ post.body|linebreaks }}</div>
+        </article>
+    </div>
+{% endblock %}
