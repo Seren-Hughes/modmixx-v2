@@ -17,15 +17,26 @@
         </p>
     </div>
     <div class="mb-3">
+        {# Each chip keeps the other filter on, so the two compose. #}
         {% if feedback_wanted_only %}
-            <a href="{% url 'track_feed' %}?feedback_wanted=1"
+            <a href="{% url 'track_feed' %}?feedback_wanted=1{% if following_only %}&following=1{% endif %}"
                class="btn btn-primary btn-sm rounded-pill"
                aria-current="true">Feedback wanted only</a>
+        {% else %}
+            <a href="{% url 'track_feed' %}?feedback_wanted=1{% if following_only %}&following=1{% endif %}"
+               class="btn btn-outline-primary btn-sm rounded-pill">Feedback wanted only</a>
+        {% endif %}
+        {% if following_only %}
+            <a href="{% url 'track_feed' %}?following=1{% if feedback_wanted_only %}&feedback_wanted=1{% endif %}"
+               class="btn btn-primary btn-sm rounded-pill"
+               aria-current="true">Following only</a>
+        {% else %}
+            <a href="{% url 'track_feed' %}?following=1{% if feedback_wanted_only %}&feedback_wanted=1{% endif %}"
+               class="btn btn-outline-primary btn-sm rounded-pill">Following only</a>
+        {% endif %}
+        {% if feedback_wanted_only or following_only %}
             <a href="{% url 'track_feed' %}"
                class="text-decoration-none ms-2">Clear filter</a>
-        {% else %}
-            <a href="{% url 'track_feed' %}?feedback_wanted=1"
-               class="btn btn-outline-primary btn-sm rounded-pill">Feedback wanted only</a>
         {% endif %}
     </div>
     <!-- Track feed container for server-rendered and dynamic content -->

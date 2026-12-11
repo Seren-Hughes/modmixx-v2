@@ -18,6 +18,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.timesince import timesince
 from django.views.decorators.http import require_GET, require_POST
 
+from accounts.models import Follow
 from comments.forms import CommentForm
 from comments.models import Comment
 
@@ -28,12 +29,14 @@ from .models import Like, Report, Track
 # Create your views here.
 # One shared queryset for the page, the API and the upload-error page.
 # If these drift apart, pending or rejected tracks can leak into the feed.
-def _approved_feed_qs(user=None, feedback_wanted_only=False):
+def _approved_feed_qs(
+    user=None, feedback_wanted_only=False, following_only=False
+):
     """Approved tracks for the feed, newest first.
 
-    The feedback filter lives here rather than in each caller so the
-    server-rendered page and the API apply exactly the same narrowing
-    on top of the approved-only rule.
+    The feedback and following filters live here rather than in each
+    caller so the server-rendered page and the API apply exactly the
+    same narrowing on top of the approved-only rule.
 
     ``user`` is the viewer, used only for the ``liked_by_me``
     annotation. Anonymous viewers (and callers with no user) always
@@ -53,6 +56,21 @@ def _approved_feed_qs(user=None, feedback_wanted_only=False):
     qs = Track.objects.filter(moderation_status="APPROVED")
     if feedback_wanted_only:
         qs = qs.filter(feedback_wanted=True)
+    # Guarded on is_authenticated like liked_by_me above: the feed
+    # views are login_required, so an anonymous viewer never gets
+    # here over HTTP, but a direct caller with AnonymousUser must
+    # not have a Follow query built against them. Exists rather
+    # than a join for the same reason as liked_by_me: it keeps one
+    # row per track and the filter composes with feedback_wanted
+    # without fanning the comment/like counts out.
+    if following_only and user is not None and user.is_authenticated:
+        qs = qs.filter(
+            Exists(
+                Follow.objects.filter(
+                    follower=user, followee_id=OuterRef("user_id")
+                )
+            )
+        )
     return (
         qs.select_related("user", "user__profile")
         # Count in the database instead of prefetching comments the feed
@@ -103,8 +121,11 @@ def track_feed(request):
     Only show APPROVED tracks to maintain community standards.
     """
     feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
+    following_only = request.GET.get("following") == "1"
     tracks_qs = _approved_feed_qs(
-        request.user, feedback_wanted_only=feedback_wanted_only
+        request.user,
+        feedback_wanted_only=feedback_wanted_only,
+        following_only=following_only,
     )
 
     # Paginate first page to match AJAX API
@@ -122,6 +143,7 @@ def track_feed(request):
             "upload_form": upload_form,
             "show_upload_modal": show_upload_modal,
             "feedback_wanted_only": feedback_wanted_only,
+            "following_only": following_only,
         },
     )
 
@@ -578,8 +600,11 @@ def track_feed_api(request):
     # what the page shows. The JSON key stays comment_count because
     # feed.js reads that name.
     feedback_wanted_only = request.GET.get("feedback_wanted") == "1"
+    following_only = request.GET.get("following") == "1"
     tracks_qs = _approved_feed_qs(
-        request.user, feedback_wanted_only=feedback_wanted_only
+        request.user,
+        feedback_wanted_only=feedback_wanted_only,
+        following_only=following_only,
     )
 
     # Paginate (5 items per page for infinite scroll)
