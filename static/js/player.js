@@ -414,7 +414,9 @@
     }
     let total = 0;
     energies.forEach(function(energy) { total += energy; });
-    return energies.map(function(energy, bar) {
+    // Array.from first: a typed-array .map would coerce each bar
+    // object back to a number and hand the renderer empty bars.
+    return Array.from(energies).map(function(energy, bar) {
       const fromHz = edges[bar];
       const toHz = edges[bar + 1];
       const centre = Math.sqrt(fromHz * toHz);
