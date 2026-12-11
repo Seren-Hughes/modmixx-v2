@@ -245,8 +245,12 @@
 /* Spectrum analyser graph (#108): canvas bars over the whole-track
    average spectrum. The dark plot matches the spectrogram strip
    above it; the wrapper is the keyboard/hover target (tabbable,
-   see track_detail.html), the canvas itself is decoration. */
+   see track_detail.html), the canvas itself is decoration. The
+   wrapper is the positioning context for the band tooltip (#115),
+   clamped inside it by player.js; overflow stays hidden so the
+   tooltip can never paint outside the rounded box. */
 .audio-analysis__spectrum {
+    position: relative;
     height: 200px;
     background: #211b24;
     border-radius: var(--border-radius-md);
@@ -268,16 +272,36 @@
     touch-action: pan-y;
 }
 
-.audio-analysis__spectrum-readout {
-    min-height: 1.5em;
-    margin: var(--spacing-xs) 0;
+/* EQ band tooltip (#115): charcoal card with a pink accent edge,
+   reusing the brand shadow so it reads as part of the site rather
+   than a browser default. Text is one figure per line (range, this
+   bar's share, parent-band total), set by player.js; it never takes
+   pointer events, so hovering across bars keeps updating it. */
+.audio-analysis__spectrum-tooltip {
+    position: absolute;
+    z-index: 2;
+    max-width: 220px;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    border-left: 3px solid var(--color-primary-pink);
+    border-radius: var(--border-radius-sm);
+    background: var(--color-text);
+    color: #fff;
+    box-shadow: var(--shadow-brand);
+    font-size: 0.85em;
+    line-height: 1.4;
     font-variant-numeric: tabular-nums;
+    white-space: pre-line;
+    pointer-events: none;
+}
+
+.audio-analysis__spectrum-tooltip[hidden] {
+    display: none;
 }
 
 /* Vectorscope snapshot (#109): square-ish canvas centred in the
-   panel, dark plum like the spectrogram plot so the low-alpha
-   raspberry points read as density on it. The canvas paints its
-   own grid and captions (see drawStereo in player.js). */
+   panel, white plot with a faint charcoal grid (#117) so the
+   low-alpha brand-ramp points read as density on it. The canvas
+   paints its own grid and captions (see drawStereo in player.js). */
 .audio-analysis__stereo {
     display: flex;
     justify-content: center;
@@ -306,33 +330,6 @@
 
 .audio-analysis__content[hidden] {
     display: none;
-}
-
-.audio-analysis__list {
-    list-style: none;
-    margin: 0 0 var(--spacing-xs);
-    padding: 0;
-}
-
-.audio-analysis__row {
-    display: flex;
-    align-items: center;
-    gap: var(--spacing-sm);
-    margin-bottom: var(--spacing-xs);
-}
-
-/* The compact seven-band list under the spectrum graph (#108) is
-   text only now: the graph carries the visual shape, the list is
-   the readable figures, so there is no per-band bar to duplicate. */
-.audio-analysis__band-label {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.audio-analysis__band-value {
-    flex: 0 0 auto;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
 }
 
 .audio-analysis__balance {
@@ -599,10 +596,6 @@ body.has-pinned-player #backToTop {
        card. */
     .audio-player__spectrogram {
         height: 160px;
-    }
-
-    .audio-analysis__band-label {
-        font-size: 0.85em;
     }
 
     .audio-analysis__spectrum {
