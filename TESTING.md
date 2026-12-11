@@ -33,14 +33,14 @@ All pages tested using [W3C Markup Validator](https://validator.w3.org/).
 | [Login Page](https://modmixx-427f89e87a1b.herokuapp.com/login/) | `/login/` | ✅ | ![login validation screenshot](docs/images/test-screenshots/login-html-validation.png) | [Login Result](https://validator.w3.org/nu/?showsource=yes&doc=https%3A%2F%2Fmodmixx-427f89e87a1b.herokuapp.com%2Faccounts%2Flogin%2F) |  |
 | [Third Party Login Page](https://modmixx-427f89e87a1b.herokuapp.com/google/login/) | `/google/login/` | ✅ | ![Google login validation screenshot](docs/images/test-screenshots/google-login-html-validation.png) | [Third Party Login Result](https://validator.w3.org/nu/?showsource=yes&doc=https%3A%2F%2Fmodmixx-427f89e87a1b.herokuapp.com%2Fgoogle%2Flogin%2F) |  |
 | [Profile Set Up Page](https://modmixx-427f89e87a1b.herokuapp.com/profile/setup/) _login required_ | `/profile/setup/` | ✅  | ![Profile Set Up validation screenshot](docs/images/test-screenshots/profile-setup-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. |  |
-| [Profile Page](https://modmixx-427f89e87a1b.herokuapp.com/profile/jools/) _login required_ | `/profile/jools/` | ✅ | ![Profile validation screenshot](docs/images/test-screenshots/profile-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Example profile username url. Fixed: removed controlslist attribute for mvp (future plans to build custom audio player) ![audio controls error screenshot](docs/images/test-screenshots/controls-list-error-html-validation.png) |
+| [Profile Page](https://modmixx-427f89e87a1b.herokuapp.com/profile/jools/) _login required_ | `/profile/jools/` | ✅ | ![Profile validation screenshot](docs/images/test-screenshots/profile-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Example profile username url. Fixed: removed controlslist attribute for mvp (a custom audio player has since been added, with native controls retained as the no-JS fallback) ![audio controls error screenshot](docs/images/test-screenshots/controls-list-error-html-validation.png) |
 | [Profile Edit Page](https://modmixx-427f89e87a1b.herokuapp.com/profile/edit/) _login required_ | `/profile/edit/` | ✅ |![Profile Edit validation screenshot](docs/images/test-screenshots/profile-edit-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option.   |
 | [Account Connections Pop Up Window](https://modmixx-427f89e87a1b.herokuapp.com/social/connections/) _login required_ | `/social/connections/` | ✅ | ![Account Connections validation screenshot](docs/images/test-screenshots/account-connections-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Popup window |
 | [Third Party Connect Pop Up Window](https://modmixx-427f89e87a1b.herokuapp.com/google/login/?process=connect) _login required_ | `/google/login/?process=connect` | ✅ | ![Connect google validation screenshot](docs/images/test-screenshots/connect-google-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Popup window |
 | [Delete Account Warning Page](https://modmixx-427f89e87a1b.herokuapp.com/accounts/delete/) _login required_ | `/delete/` | ✅ | ![delete account validation screenshot](docs/images/test-screenshots/delete-account-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Confirm delete |
-| [Logged In/Feed/Discover Page](https://modmixx-427f89e87a1b.herokuapp.com/tracks/) _login required_ | `/tracks/` | ✅ | ![Feed validation screenshot](docs/images/test-screenshots/feed-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Fixed: removed controlslist attribute for mvp (future plans to build custom audio player) |
+| [Logged In/Feed/Discover Page](https://modmixx-427f89e87a1b.herokuapp.com/tracks/) _login required_ | `/tracks/` | ✅ | ![Feed validation screenshot](docs/images/test-screenshots/feed-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Fixed: removed controlslist attribute for mvp (a custom audio player has since been added, with native controls retained as the no-JS fallback) |
 | Edit Track Page - _login and track owner required_| `/tracks/owners-track-name/edit/` | ✅ | ![Edit Track validation screenshot](docs/images/test-screenshots/edit-track-html-validation.png) | Track owner and login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Fixed: Removed trailing slash from img tag and added missing help text for form accessibility. ![edit track errors screenshot](docs/images/test-screenshots/edit-track-html-errors.png) |
-| [Track Detail Page](https://modmixx-427f89e87a1b.herokuapp.com/tracks/spectral/) _login required_ | `/tracks/spectral/` _example track slug_ | ✅ | ![Track Detail validation screenshot](docs/images/test-screenshots/track-detail-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Fixed: removed controlslist attribute for mvp (future plans to build custom audio player) |
+| [Track Detail Page](https://modmixx-427f89e87a1b.herokuapp.com/tracks/spectral/) _login required_ | `/tracks/spectral/` _example track slug_ | ✅ | ![Track Detail validation screenshot](docs/images/test-screenshots/track-detail-html-validation.png) | Login required - validated by copying page source into the W3C validator’s “Validate by Direct Input” option. | Fixed: removed controlslist attribute for mvp (a custom audio player has since been added, with native controls retained as the no-JS fallback) |
 | [Error Page](https://modmixx-427f89e87a1b.herokuapp.com/nonexistent/) | `/nonexistent/` | ✅ | ![404 error screenshot](docs/images/test-screenshots/404-error-html-validation.png) |  | |
 | 500 Error Page | `/test-500/` | ✅ | ![500 error screenshot](docs/images/test-screenshots/500-error-html-validation.png) | url not in production | Temporary test URL for 500 Server error - url not in production |
 
@@ -142,8 +142,17 @@ sqlite run, for example in PowerShell:
 
 CI (`.github/workflows/tests.yml`) runs on every push and pull request: it
 sets up the Python version from `.python-version`, installs
-`requirements.txt`, then runs `python manage.py check` and
-`python manage.py test` with dummy env values, so no real secrets are needed.
+`requirements.txt`, then runs three steps with dummy env values, so no
+real secrets are needed:
+
+1. `python manage.py check`
+2. `python manage.py check --deploy` — in its own step with its own env
+   (`DEBUG=False`, a long dummy `SECRET_KEY` so `security.W009` is not
+   flagged, and a non-empty `ALLOWED_HOSTS`), because the deploy check
+   needs production-mode settings while the test step stays on
+   `DEBUG=True` (the SSL redirect tied to `DEBUG` would break the test
+   client's HTTP requests)
+3. `python manage.py test`
 
 ## Lighthouse Performance Testing
 
@@ -319,12 +328,12 @@ All pages tested across multiple devices and browsers to ensure consistent user 
 
 **Cross-Browser Compatibility:**
 - **Chrome**: Perfect rendering and functionality
-- **Firefox**: Full compatibility with minor native audio player styling differences
-- **Safari (iOS/macOS)**: Complete functionality with native iOS audio controls
+- **Firefox**: Full compatibility; the custom audio player presents a consistent interface across browsers
+- **Safari (iOS/macOS)**: Complete functionality with the custom player (native controls only as the no-JS fallback)
 - **Edge**: Consistent behaviour and appearance
 
 **Known Design Considerations (Future Scope):**
-- **Audio Player Styling**: Native browser audio controls vary across platforms (iOS Safari, Firefox) but maintain full functionality. A custom audio player with consistent design and waveform visualization is planned for future versions using Web Audio API.
+- **Audio Player Styling**: A custom audio player with consistent design, waveform visualization, and spectrogram (Web Audio API) has since been implemented and is shared by the feed, track detail, and profile pages; native browser controls remain only as the no-JS fallback, so styling differences there no longer affect the enhanced experience.
 - **File Upload UX**: Mobile devices show drag-and-drop instructions where only tap-to-select is supported. JavaScript enhancement planned to detect touch devices and update instructions accordingly.
 - **Minor Visual Polish**: Some spacing and alignment refinements identified for future iterations, though all functionality remains intact across devices.
 
@@ -343,12 +352,10 @@ While aesthetic and branding improvements are planned for future versions, the c
 
 Testing all user stories implemented in the current MVP to ensure acceptance criteria are met and functionality works as expected.
 
-**MVP Scope Note:** Some user stories (Monthly Challenges, Track Tagging) were removed from MVP scope due to strategic feature prioritization and timeline constraints. These features were identified as lower value for the initial MVP version, as they would provide greater benefit once the platform has grown:
+**MVP Scope Note:** Some user stories (Monthly Challenges, Track Tagging) were removed from MVP scope due to strategic feature prioritization and timeline constraints, on the grounds that they would provide greater benefit once the platform had grown. Both have since been implemented after the MVP (see stories 2.1.2 and 3.2.x below, and "Post-MVP Features Testing"):
 
-- **Track Tagging/Filtering**: More valuable when there's sufficient content volume to justify sophisticated filtering and discovery features
-- **Monthly Challenges**: More impactful with a larger user base to create meaningful community engagement and participation
-
-These features remain in the product backlog for future development phases when user adoption and content volume will maximize their value proposition.
+- **Track Tagging/Filtering**: Implemented as the "feedback wanted" flag with feed/profile/challenge filtering
+- **Monthly Challenges**: Implemented with current-challenge and challenge-detail pages, approved submissions only, sorting, and a feedback-wanted filter
 
 ### **Theme 1: Onboarding & Identity**
 
@@ -369,8 +376,8 @@ These features remain in the product backlog for future development phases when 
 | Story ID | User Story | GitHub Issue | Acceptance Criteria | Expected Result | Actual Result | Status | Evidence/Notes |
 |----------|------------|--------------|-------------------|-----------------|---------------|--------|----------------|
 | **1.3.1** | As a new user, I want to register with a unique username and secure password, so that I can create an account safely | [Issue #5](https://github.com/Seren-Hughes/modmixx/issues/5) | • Registration form requires email, and password<br>• Password meets security rules<br>• Successful registration redirects or logs in the user | Account created, email validation required, redirect to profile setup | ✅ Registration form validates unique email, password strength enforced, redirects to profile completion | ✅ **PASS** |  |
-| **1.3.2** | As a returning user, I want to log in with my credentials, so that I can access my profile and uploads | [Issue #6](https://github.com/Seren-Hughes/modmixx/issues/6) | • Login form accepts credentials<br>• Authentication successful<br>• Redirect to feed page | Successful login with redirect to feed | ✅ Login authentication works, redirects to feed page | ✅ **PASS** | Both email and Google login options work |
-| **1.3.3** | As a logged-in user, I want to log out securely, so that my session ends safely | [Issue #7](https://github.com/Seren-Hughes/modmixx/issues/7) | • Logout link accessible<br>• Session ends safely<br>• Redirect to homepage | Session terminated, redirect to home | ✅ Logout clears session, redirects to homepage | ✅ **PASS** | Secure session termination verified |
+| **1.3.2** | As a returning user, I want to log in with my credentials, so that I can access my profile and uploads | [Issue #6](https://github.com/Seren-Hughes/modmixx/issues/6) | • Login form accepts credentials<br>• Authentication successful<br>• Redirect via `login_redirect`: users with no profile or no username go to profile setup; users with a completed profile go to their own profile page (not the feed) | Successful login with redirect to profile setup, or to the user's profile | ✅ Login authentication works, redirects through `login_redirect` (`LOGIN_REDIRECT_URL = "/login-redirect/"`) | ✅ **PASS** | Both email and Google login options work |
+| **1.3.3** | As a logged-in user, I want to log out securely, so that my session ends safely | [Issue #7](https://github.com/Seren-Hughes/modmixx/issues/7) | • Logout submits a POST request (logout on GET is disabled: `ACCOUNT_LOGOUT_ON_GET = False`)<br>• Session ends safely<br>• Redirect to homepage | POST logout terminates session, redirect to home | ✅ POST logout clears session, redirects to homepage | ✅ **PASS** | Secure session termination verified |
 
 ### **Theme 2: Music Sharing & Discovery**
 
@@ -378,22 +385,22 @@ These features remain in the product backlog for future development phases when 
 
 | Story ID | User Story | GitHub Issue | Acceptance Criteria | Expected Result | Actual Result | Status | Evidence/Notes |
 |----------|------------|--------------|-------------------|-----------------|---------------|--------|----------------|
-| **2.1.1** | As a user, I want to upload a music track with a title, DAW used, description, and image, so that others can understand my creative process | [Issue #8](https://github.com/Seren-Hughes/modmixx/issues/8) |• Upload form fields: title* , audio_file* , DAW (opt), description (opt), image (opt)<br>• Acceptable audio types: .mp3, .wav, size limit enforced<br>• Track saved and appears in feed post‑upload<br>• Validation errors shown clearly | Track uploads to S3, metadata saves to database, appears in feed | ✅ Audio file uploads to S3 bucket, all form fields save, track appears at top of feed immediately | ✅ **PASS** | File validation accepts .mp3/.wav up to 100MB, image optimization applied, AWS S3 integration working |
-| **2.1.2** | ~~As a user, I want to tag my upload with 'feedback wanted' so that others know I am looking for constructive feedback~~ | [Issue #9](https://github.com/Seren-Hughes/modmixx/issues/9) | *Removed from MVP scope* | *Future release* | N/A - Not implemented in MVP | 🔄 **FUTURE** | **Rescoped:** Lower value for initial MVP - tagging more valuable with larger content volume |
+| **2.1.1** | As a user, I want to upload a music track with a title, DAW used, description, and image, so that others can understand my creative process | [Issue #8](https://github.com/Seren-Hughes/modmixx/issues/8) |• Upload form fields: title* , audio_file* , DAW (opt), description (opt, max 1000 chars), image (opt, max 10MB), feedback_wanted (opt)<br>• Acceptable audio types: MP3, WAV, FLAC, M4A, AAC, OGG up to 100MB — the file must also parse as audio with Mutagen, so a non-audio file renamed to `.mp3` is rejected<br>• Track saved and appears in feed post‑upload<br>• Validation errors shown clearly | Track uploads to S3, metadata saves to database, appears in feed | ✅ Audio file uploads to S3 bucket, all form fields save, track appears at top of feed immediately | ✅ **PASS** | File validation accepts MP3/WAV/FLAC/M4A/AAC/OGG up to 100MB (parsed with Mutagen), AWS S3 integration working |
+| **2.1.2** | As a user, I want to tag my upload with 'feedback wanted' so that others know I am looking for constructive feedback | [Issue #9](https://github.com/Seren-Hughes/modmixx/issues/9) | • Track carries a `feedback_wanted` flag set at upload/edit<br>• Flagged tracks show a "Feedback wanted" badge<br>• Feed can be filtered with `?feedback_wanted=1` | Feedback-wanted badge on flagged tracks, feed filter narrows to flagged tracks | ✅ Implemented after the MVP | ✅ **PASS** | Automated coverage in `tracks/tests/test_feedback_tag.py` |
 | **2.1.3** | As a user, I want to edit or delete my uploaded track post, so that I can update or remove content if needed | [Issue #35](https://github.com/Seren-Hughes/modmixx/issues/35) | • User can edit a previously uploaded track’s title, description, DAW, or image/audio<br>• Edit form is only accessible by the original uploader<br>• User can delete a track with confirmation<br>• Deleted tracks are removed from feed and profile<br>• Successful edits are reflected on the detail, feed, and profile pages | Changes saved or track deleted | ✅ Edit saves correctly, delete removes from system | ✅ **PASS** | Both edit and delete functions work with owner verification |
 
 #### **Epic 2.2: Track Feed**
 
 | Story ID | User Story | GitHub Issue | Acceptance Criteria | Expected Result | Actual Result | Status | Evidence/Notes |
 |----------|------------|--------------|-------------------|-----------------|---------------|--------|----------------|
-| **2.2.1** | As a user, I want to scroll through a feed of recent uploads, so that I can discover and listen to other users' music | [Issue #10](https://github.com/Seren-Hughes/modmixx/issues/10) | • Feed lists recent tracks with title, uploader, thumbnail, audio player<br>• Only one track plays at a time (JS pause others)<br>• Pagination or infinite scroll implemented (Infinite scroll with back to top) | Feed loads 10 tracks, infinite scroll triggers, audio players pause others when new one plays | ✅ Initial load shows 10 tracks, scroll triggers at 80% viewport, JavaScript ensures single audio playback | ✅ **PASS** | JavaScript audio controller prevents multiple simultaneous playback, infinite scroll loads 5 more tracks per trigger |
+| **2.2.1** | As a user, I want to scroll through a feed of recent uploads, so that I can discover and listen to other users' music | [Issue #10](https://github.com/Seren-Hughes/modmixx/issues/10) | • Feed lists recent tracks with title, uploader, thumbnail, audio player<br>• Only one track plays at a time (JS pause others)<br>• Pagination or infinite scroll implemented (Infinite scroll with back to top) | Feed's first page loads 5 tracks, infinite scroll triggers, audio players pause others when new one plays | ✅ Initial (server-rendered) page shows 5 newest approved tracks, scroll triggers at 80% viewport, JavaScript ensures single audio playback | ✅ **PASS** | JavaScript audio controller prevents multiple simultaneous playback, infinite scroll loads 5 more tracks per trigger (`Paginator(..., 5)` in both the page and the API) |
 | **2.2.2** | As a user, I want to open a track post to see more details and comments, so that I can learn and engage more deeply | [Issue #11](https://github.com/Seren-Hughes/modmixx/issues/11) | • Track detail page shows full description, image, DAW info and comments<br>• Comment list displays username and timestamp<br>• Comment submission form and confirmation | Full track details with comments section | ✅ Track detail shows all info, comments display and function | ✅ **PASS** | Track detail page fully functional |
 
 #### **Epic 2.3: Comments**
 
 | Story ID | User Story | GitHub Issue | Acceptance Criteria | Expected Result | Actual Result | Status | Evidence/Notes |
 |----------|------------|--------------|-------------------|-----------------|---------------|--------|----------------|
-| **2.3.1** | As a user, I want to leave thoughtful comments on tracks, so that I can encourage and engage with others | [Issue #12](https://github.com/Seren-Hughes/modmixx/issues/12) | • Logged‑in users can submit comments on track pages<br>• Comments post successfully<br>• Comments are saved and displayed in order<br>• Comment user confirmation for post, edit, delete | Comment posts instantly, Perspective API moderates, toxic content blocked | ✅ Comments appear immediately after submission, content moderation active via Google Perspective API | ✅ **PASS** | Real-time content moderation implemented with user feedback for blocked content |
+| **2.3.1** | As a user, I want to leave thoughtful comments on tracks, so that I can encourage and engage with others | [Issue #12](https://github.com/Seren-Hughes/modmixx/issues/12) | • Logged‑in users can submit comments on track pages<br>• Comments post successfully<br>• Comments are saved and displayed in order<br>• Comment user confirmation for post, edit, delete | Comment posts instantly, OpenAI Moderations API moderates (max category score `> 0.7` blocked), toxic content blocked | ✅ Comments appear immediately after submission, content moderation active via the OpenAI Moderations API | ✅ **PASS** | Real-time content moderation implemented with user feedback for blocked content; HTML tags in comments are stored as inert text (templates autoescape, edit script uses `textContent`), and the length limit is 1000 characters |
 | **2.3.2** | As a user, I want to edit or delete my own comments, so that I can correct or remove what I wrote | [Issue #13](https://github.com/Seren-Hughes/modmixx/issues/13) | • Edit/delete controls visible only to comment author<br>• Edits update comment content and add 'edited' tag<br>• Delete prompts confirmation and removes comment | Own comments editable and deletable | ✅ Edit and delete work for comment owners only | ✅ **PASS** | Proper ownership validation in place |
 
 ### **Theme 3: Belonging & Connection**
@@ -405,13 +412,13 @@ These features remain in the product backlog for future development phases when 
 | **3.1.1** | As a user, I want to view and edit my profile (bio, pronouns, image), so that others can understand who I am | [Issue #14](https://github.com/Seren-Hughes/modmixx/issues/14) | • Profile page shows bio, pronouns, avatar<br>• Edit profile form updates these fields<br>• Changes save correctly<br>• Changes are saved, confirmed and displayed | Profile updates with new information | ✅ All profile fields update correctly | ✅ **PASS** | ![Profile edit screenshot](docs/images/test-screenshots/responsiveness/mobile/edit-profile-iphone.png) |
 | **3.1.2** | As a user, I want to see all my uploaded tracks in one place, so that I can track my creative progress | [Issue #15](https://github.com/Seren-Hughes/modmixx/issues/15) | • Dashboard/profile lists user’s tracks with single track link for details/comments<br>• Only owner sees edit/delete actions | All user's tracks visible on profile | ✅ Profile displays all uploaded tracks with correct count | ✅ **PASS** | Track listing and display working correctly |
 
-#### **Epic 3.2: Monthly Challenges** *(Removed from MVP Scope)*
+#### **Epic 3.2: Monthly Challenges** *(Removed from MVP scope; implemented after the MVP)*
 
 | Story ID | User Story | GitHub Issue | Acceptance Criteria | Expected Result | Actual Result | Status | Evidence/Notes |
 |----------|------------|--------------|-------------------|-----------------|---------------|--------|----------------|
-| **3.2.1** | ~~As a user, I want to view the current monthly challenge, so that I can be inspired and participate~~ | [Issue #16](https://github.com/Seren-Hughes/modmixx/issues/16) | *Removed from MVP scope* | *Future release* | N/A - Not implemented in MVP | 🔄 **FUTURE** | **Rescoped:** Strategic deferral - challenges more impactful with larger user base |
-| **3.2.2** | ~~As a user, I want to see other user submissions for the challenge, so that I feel part of a community effort~~ | [Issue #17](https://github.com/Seren-Hughes/modmixx/issues/17) | *Removed from MVP scope* | *Future release* | N/A - Not implemented in MVP | 🔄 **FUTURE** | **Rescoped:** Community features prioritized after core functionality established |
-| **3.2.3** | ~~As a user, I want to upload my monthly challenge, so that my track is grouped with other submissions~~ | [Issue #22](https://github.com/Seren-Hughes/modmixx/issues/22) | *Removed from MVP scope* | *Future release* | N/A - Not implemented in MVP | 🔄 **FUTURE** | **Rescoped:** Challenge infrastructure requires larger community for meaningful participation |
+| **3.2.1** | As a user, I want to view the current monthly challenge, so that I can be inspired and participate | [Issue #16](https://github.com/Seren-Hughes/modmixx/issues/16) | • Current-challenge page shows the active monthly challenge<br>• Past challenges reachable via challenge detail pages | Current challenge page displays the active challenge | ✅ Implemented after the MVP | ✅ **PASS** | Automated coverage in `challenges/tests/test_views.py` and `challenges/tests/test_models.py` |
+| **3.2.2** | As a user, I want to see other user submissions for the challenge, so that I feel part of a community effort | [Issue #17](https://github.com/Seren-Hughes/modmixx/issues/17) | • Submissions list approved tracks linked to the challenge only (pending/rejected tracks never surface)<br>• Sortable newest/oldest/title/most liked, with a feedback-wanted filter | Approved submissions listed and sortable | ✅ Implemented after the MVP | ✅ **PASS** | Automated coverage in `challenges/tests/test_submissions.py` |
+| **3.2.3** | As a user, I want to upload my monthly challenge, so that my track is grouped with other submissions | [Issue #22](https://github.com/Seren-Hughes/modmixx/issues/22) | • Track upload/edit can link a track to a challenge<br>• Linked approved tracks appear on the challenge page | Track grouped with challenge submissions | ✅ Implemented after the MVP | ✅ **PASS** | Automated coverage in `tracks/tests/test_challenge_link.py` |
 
 ### **Theme 4: Trust & Support**
 
@@ -434,7 +441,7 @@ These features remain in the product backlog for future development phases when 
 
 **Key Metrics:**
 - ✅ **All implemented user stories pass acceptance criteria**
-- 🔄 **4 stories deferred to future releases** (Monthly Challenges + Track Tagging)
+- ✅ **Monthly Challenges and Track Tagging stories (2.1.2, 3.2.x) implemented after the MVP** — no stories remain deferred to future releases in this table
 - ✅ **100% pass rate for MVP scope**
 - ✅ **No critical functionality failures identified**
 
@@ -444,12 +451,7 @@ These features remain in the product backlog for future development phases when 
 - Acceptance criteria verification for each story
 - Evidence captured via screenshots where applicable
 
-**Scope Management Note:** The decision to remove monthly challenges and track tagging from MVP scope was made based on timeline constraints and strategic feature prioritization. These features were identified as lower value for the initial MVP version, as they would provide greater benefit once the platform has grown:
-
-- **Track Tagging/Filtering**: More valuable when there's sufficient content volume to justify sophisticated filtering and discovery features
-- **Monthly Challenges**: More impactful with a larger user base to create meaningful community engagement and participation
-
-These features remain in the product backlog for future development phases when user adoption and content volume will maximize their value proposition.
+**Scope Management Note:** The decision to remove monthly challenges and track tagging from MVP scope was made based on timeline constraints and strategic feature prioritization. Both features have since been implemented after the MVP (stories 2.1.2 and 3.2.x above pass, with automated coverage), so the product backlog no longer carries them as deferred work.
 
 **User Story Testing Last Updated: [24/08/2025]**
 
@@ -475,8 +477,8 @@ Comprehensive manual testing of all functionality across different user scenario
 | Empty email field | Submit form without email | Required field validation error | ✅ Email field validation triggered | ✅ Pass |
 | Empty message field | Submit form without message | Required field validation error | ✅ Message field validation triggered | ✅ Pass |
 | Invalid email format | Enter "notanemail" in email field | Email validation error shown | ✅ "Enter a valid email address" error displayed | ✅ Pass |
-| HTML injection attempt | Enter `<script>alert('XSS')</script>` in name field | HTML tags blocked with error message | ✅ "No HTML tags are allowed" error displayed | ✅ Pass |
-| Perspective API moderation | Enter toxic language in message field | Toxicity validation error | ✅ "Your message may contain inappropriate language" shown | ✅ Pass |
+| HTML injection attempt | Enter `<script>alert('XSS')</script>` in name field | Stored as plain text and never executed (Django templates autoescape it); the contact form has no HTML-tag validation of its own | ✅ Verified in code (`contact/forms.py`): no tag check on contact fields; values are only length-limited (name max 100, subject max 200) | ✅ Pass |
+| Moderation on contact form | Enter toxic language in message field | No toxicity check on this form — spam protection is the honeypot field plus reCAPTCHA v3 only | ✅ Verified in code (`contact/forms.py`, `contact/views.py`): no moderation call; a valid submission sends the site-address email with the visitor in Reply-To, saves the message, sends the confirmation, and redirects (POST-redirect-GET) to the success page | ✅ Pass |
 
 #### User Registration Form Testing
 | Test Case | Steps | Expected | Actual | Status |
@@ -489,12 +491,13 @@ Comprehensive manual testing of all functionality across different user scenario
 #### Profile Setup Form Testing
 | Test Case | Steps | Expected | Actual | Status |
 |-----------|-------|----------|--------|--------|
-| Valid profile setup | Enter username, display name, bio, pronouns | Profile created successfully | ✅ Profile setup completes, redirects to feed | ✅ Pass |
-| HTML injection in username | Enter `<script>alert('XSS')</script>` in username | HTML tags blocked | ✅ "No HTML tags are allowed" error shown | ✅ Pass |
-| Toxic content in display name | Enter offensive language in display name | Perspective API blocks content | ✅ "Your display name may contain inappropriate language" | ✅ Pass |
+| Valid profile setup | Enter username, display name, bio, pronouns | Profile created successfully | ✅ Profile setup completes, redirects to the user's own profile page | ✅ Pass |
+| HTML injection in username | Enter `<script>alert('XSS')</script>` in username | HTML tags blocked | ✅ "HTML tags are not allowed in username." error shown | ✅ Pass |
+| Toxic content in display name | Enter offensive language in display name | OpenAI Moderations API blocks content | ✅ "Your display name may contain inappropriate language" | ✅ Pass |
 | Toxic content in bio | Enter inappropriate content in bio | Content moderation active | ✅ "Your bio may contain inappropriate language" | ✅ Pass |
 | Toxic content in pronouns | Enter offensive language in pronouns | Validation prevents submission | ✅ "Your pronouns may contain inappropriate language" | ✅ Pass |
-| Long username | Enter 151+ character username | Length validation error | ✅ Username length limit enforced | ✅ Pass |
+| Long username | Enter 31+ character username | Length validation error | ✅ Username length limit enforced (max 30 characters) | ✅ Pass |
+| Empty username | Submit profile setup/edit without a username | Username required error | ✅ "Username is required." shown (username is a required field) | ✅ Pass |
 | Duplicate username | Use existing username | Uniqueness validation | ✅ "User with this Username already exists" | ✅ Pass |
 
 #### Profile Edit Form Testing
@@ -503,9 +506,9 @@ Comprehensive manual testing of all functionality across different user scenario
 | Valid profile update | Update bio, pronouns, display name | Changes saved successfully | ✅ Profile updates and shows success message | ✅ Pass |
 | Profile image upload | Upload valid image file | Image uploads to S3 and displays | ✅ Image saves and displays correctly | ✅ Pass |
 | Invalid image file | Upload .txt file as profile image | File type validation error | ✅ "Upload a valid image" error shown | ✅ Pass |
-| Oversized image | Upload >10MB image file | File size validation error | ✅ Large image rejected appropriately | ✅ Pass |
-| HTML injection in bio | Enter HTML tags in bio field | HTML validation blocks content | ✅ "No HTML tags are allowed" displayed | ✅ Pass |
-| Content moderation | Enter toxic content in any text field | Perspective API validation | ✅ All text fields properly moderated | ✅ Pass |
+| Oversized image | Upload >20MB image file | File size validation error | ✅ "Image file too large. Maximum size is 20MB." shown (profile images max 20MB; track cover images max 10MB) | ✅ Pass |
+| HTML injection in bio | Enter HTML tags in bio field | HTML validation blocks content | ✅ "HTML tags are not allowed in bio." displayed | ✅ Pass |
+| Content moderation | Enter toxic content in any text field | OpenAI Moderations API validation | ✅ All text fields properly moderated | ✅ Pass |
 
 #### Track Upload Form Testing
 | Test Case | Steps | Expected | Actual | Status |
@@ -514,11 +517,12 @@ Comprehensive manual testing of all functionality across different user scenario
 | Empty required title | Submit upload without track title | Required field validation | ✅ "This field is required" for title | ✅ Pass |
 | Empty required audio | Submit upload without audio file | Required field validation | ✅ Audio file requirement enforced | ✅ Pass |
 | Invalid audio format | Upload .txt file as audio | File type validation | ✅ "File extension 'txt' is not allowed" | ✅ Pass |
-| Valid audio formats | Upload .mp3, .wav files | Files accepted | ✅ All allowed audio formats work | ✅ Pass |
-| Audio file too large | Upload >100MB audio file | File size validation | ✅ "File too large" error displayed | ✅ Pass |
-| HTML in track title | Enter `<h1>Title</h1>` in title field | HTML tags blocked | ✅ "No HTML tags are allowed" error | ✅ Pass |
+| Valid audio formats | Upload .mp3, .wav, .flac, .m4a, .aac, .ogg files | Files accepted (each must parse as the audio family its extension claims) | ✅ All allowed audio formats work | ✅ Pass |
+| Non-audio renamed as audio | Upload a text file renamed to `fake-song.mp3` | Rejected — the bytes are parsed with Mutagen and do not parse as audio | ✅ "Uploaded file is not a valid audio file..." error shown | ✅ Pass |
+| Audio file too large | Upload >100MB audio file | File size validation | ✅ "File size exceeds 100MB limit." error displayed | ✅ Pass |
+| HTML in track title | Enter `<h1>Title</h1>` in title field | HTML tags blocked | ✅ "HTML tags are not allowed in titles." error | ✅ Pass |
 | Toxic content in title | Enter inappropriate language in title | Content moderation blocks | ✅ "Your track title may contain inappropriate language" | ✅ Pass |
-| Toxic content in description | Enter offensive content in description | Perspective API validation | ✅ "Your description may contain inappropriate language" | ✅ Pass |
+| Toxic content in description | Enter offensive content in description | OpenAI Moderations API validation | ✅ "Your description may contain inappropriate language" | ✅ Pass |
 | Cover art upload | Upload image as track cover | Image uploads and displays | ✅ Track cover image saves correctly | ✅ Pass |
 | Invalid cover art | Upload non-image file as cover | File validation error | ✅ Image validation prevents invalid files | ✅ Pass |
 
@@ -535,9 +539,9 @@ Comprehensive manual testing of all functionality across different user scenario
 |-----------|-------|----------|--------|--------|
 | Valid comment | Enter appropriate comment text | Comment posts successfully | ✅ Comment appears immediately after submission | ✅ Pass |
 | Empty comment | Submit empty comment form | Validation prevents submission | ✅ Required field validation active | ✅ Pass |
-| HTML injection in comment | Enter `<script>` tags in comment | HTML content blocked | ✅ "No HTML tags are allowed" error | ✅ Pass |
-| Toxic content in comment | Enter inappropriate language | Perspective API blocks content | ✅ "Your comment may contain inappropriate language" | ✅ Pass |
-| Long comment validation | Enter 501+ character comment | Length validation error | ✅ Comment length limit enforced | ✅ Pass |
+| HTML injection in comment | Enter `<script>` tags in comment | Stored as inert plain text (not blocked): templates autoescape comment content and the edit script sets `textContent`, so the markup displays as text and never executes | ✅ Comment containing `<script>` tags saves and renders as literal text | ✅ Pass |
+| Toxic content in comment | Enter inappropriate language | OpenAI Moderations API blocks content | ✅ "Your comment may contain toxic language. Please revise." | ✅ Pass |
+| Long comment validation | Enter 1001+ character comment | Length validation error | ✅ Comment length limit enforced (max 1000 characters) | ✅ Pass |
 | Comment edit | Edit existing comment | Updated content saves | ✅ Comment edits save with "edited" indicator | ✅ Pass |
 | Comment delete | Delete own comment | Comment removed from system | ✅ Comment deletion works correctly | ✅ Pass |
 | Owner verification | Try to edit/delete other user's comment | Access denied | ✅ Only comment owner can edit/delete | ✅ Pass |
@@ -545,23 +549,45 @@ Comprehensive manual testing of all functionality across different user scenario
 #### Security & Validation Summary
 | Security Feature | Implementation Status | Testing Result |
 |------------------|----------------------|----------------|
-| **HTML Tag Prevention** | All text fields validate against HTML patterns | ✅ All forms block HTML injection |
-| **Perspective API Integration** | All user-generated text content moderated | ✅ Toxic content consistently blocked |
-| **File Type Validation** | Audio and image uploads restricted to safe formats | ✅ Invalid file types rejected |
-| **File Size Limits** | 100MB audio, 10MB images enforced | ✅ Oversized files blocked |
-| **Length Validation** | Character limits on all text fields | ✅ Length limits enforced |
+| **HTML Tag Prevention** | Profile and track text fields reject HTML tags; comment (and message) tags are stored as inert text and escaped on render (`textContent` in the edit script) | ✅ HTML injection cannot execute in any field |
+| **OpenAI Moderations API Integration** | All user-generated text content moderated (max category score `> 0.7`; 5s timeout, fail-open) | ✅ Toxic content consistently blocked |
+| **File Type Validation** | Audio and image uploads restricted to safe formats; audio bytes are parsed with Mutagen | ✅ Invalid file types rejected |
+| **File Size Limits** | 100MB audio, 10MB track images, 20MB profile images enforced | ✅ Oversized files blocked |
+| **Length Validation** | Character limits on all text fields (username 30, display name 50, bio 500, track description / comment / message 1000) | ✅ Length limits enforced |
 | **Unique Constraints** | Username and email uniqueness verified | ✅ Duplicate prevention working |
 | **Owner Verification** | Edit/delete actions restricted to content owners | ✅ Authorization checks active |
 | **Required Field Validation** | Critical fields cannot be empty | ✅ Required validation working |
 
 ### Audio Player Testing
 
+The custom player (`static/js/player.js`) is shared by the feed, track detail, and profile pages; native `<audio>` controls remain as the no-JS fallback.
+
 | Feature | Test Case | Steps | Expected | Actual | Status | Evidence |
 |---------|-----------|-------|----------|--------|--------|----------|
-| Audio Playback | Track plays correctly | Click play button | Audio plays from S3 | ✅ Works | ✅ Pass |
-| Audio Controls | All controls function | Test play/pause/seek | Controls respond correctly | ✅ Works | ✅ Pass |
+| Audio Playback | Track plays correctly | Click play button | Audio plays (stored in S3, served as public media) | ✅ Works | ✅ Pass |
+| Audio Controls | All controls function | Test play/pause/seek/volume/rate | Controls respond correctly | ✅ Works | ✅ Pass |
 | Multiple Players | Only one plays at time | Start second track while first playing | First pauses, second plays | ✅ Works | ✅ Pass |
+| Waveform | Waveform renders for a track | Open a track with JS enabled and wait for analysis | Waveform peaks appear and the track stays seekable | ✅ Works — peaks decoded from the same-origin stream with `OfflineAudioContext`, cached per track (`tracks/tests/test_waveform_markup.py`) | ✅ Pass |
+| Spectrogram | Spectrogram toggles on a track | Click the Spectrogram toggle on a player | Live spectrogram draws while audio plays; toggling off hides it and playback continues | ✅ Works — playback is routed through Web Audio using a same-origin blob (`tracks/tests/test_spectrogram_markup.py`) | ✅ Pass |
+| Same-Origin Stream Proxy | Analysis audio is same-origin | Enable waveform/spectrogram and inspect network requests | Requests go to `/tracks/api/<slug>/audio-stream/` on this origin, not cross-origin to S3 (the bucket has no CORS policy, so cross-origin Web Audio analysis would be silent) | ✅ Works (`tracks/tests/test_audio_stream_proxy.py`); the endpoint serves members only — approved tracks for everyone signed in, plus the track's owner | ✅ Pass |
 | Infinite Scroll | Lazy loading on slow connections | Throttle network to "Slow 3G" in dev tools, scroll to bottom of feed | Loading indicator appears, next batch loads smoothly | ✅ Loading spinner displays, 5 additional tracks load correctly | ✅ Pass | ![Infinite Scroll GIF](docs/images/test-screenshots/gifs/low-speed-throttle-lazy-load.gif) |
+
+### Post-MVP Features Testing
+
+Features implemented after the original MVP testing pass. Behaviour below is verified against the code and the automated tests named in each row.
+
+| Feature | Test Case | Expected Behaviour | Actual (verified) | Status |
+|---------|-----------|-------------------|-------------------|--------|
+| Likes | Like/unlike a track from feed and track page | POST-only toggle; one like per user per track; AJAX returns new state and count | ✅ Works (`tracks/tests/test_likes_reports.py`) | ✅ Pass |
+| Reporting | Report a track with/without a reason | Report saved for the staff queue, reason capped at 500 chars, reporter not publicly exposed | ✅ Works (`tracks/tests/test_likes_reports.py`) | ✅ Pass |
+| Feedback wanted | Flag a track and filter the feed/challenges | "Feedback wanted" badge shown; `?feedback_wanted=1` narrows listings | ✅ Works (`tracks/tests/test_feedback_tag.py`) | ✅ Pass |
+| Following | Follow/unfollow from a profile; open `?following=1` | One-way follow takes effect immediately; feed filter shows only followed users' approved tracks | ✅ Works (`accounts/tests/test_follow.py`, `tracks/tests/test_following_filter.py`) | ✅ Pass |
+| Monthly challenges | View current/past challenges and their submissions | Only approved submissions listed; sorting (newest/oldest/title/most liked) and feedback filter apply; bad `?sort=` falls back to newest | ✅ Works (`challenges/tests/`, `tracks/tests/test_challenge_link.py`) | ✅ Pass |
+| Direct messaging | Start a conversation, send and read messages | Inbox/thread views for participants only; read state tracked; toxic bodies (`> 0.7`) rejected; bodies max 1000 chars. Blocking/reporting and email notifications are **not** implemented | ✅ Works (`messaging/tests/test_messaging.py`) | ✅ Pass |
+| Staff dashboard | Visit dashboard and moderation queue as staff/non-staff | Staff only (`staff_member_required`); overview counts pending items; approve/reject and image re-scan act on pending tracks/profiles | ✅ Works (`dashboard/tests/test_overview.py`, `dashboard/tests/test_moderation_queue.py`) | ✅ Pass |
+| Pending visibility | View pending content as owner, other user, and staff | Hidden from other users; owner previews own pending track/profile picture with a notice; staff see it in the queue | ✅ Works | ✅ Pass |
+| Feed counts | Feed/track pages with comments and likes | Comment and like counts use `distinct=True`, so joining both relations cannot inflate either count | ✅ Works (`tracks/tests/test_feed_queries.py`) | ✅ Pass |
+| Moderation resilience | Moderation API slow or failing | 5s timeout, no retries, fail-open; only the exception type is logged | ✅ Works (`core/tests/test_openai_text_moderation.py`, `tracks/tests/test_moderation_logging.py`, `comments/tests/test_moderation_logging.py`) | ✅ Pass |
 
 ## Defensive Programming Testing
 
@@ -574,6 +600,10 @@ Testing error handling, edge cases, and security measures.
 | Unauthorized Access | Try to access profile edit without login | Redirect to login page | ✅ Redirected | ✅ Pass |
 | CSRF Protection | Remove CSRF token from contact form using browser dev tools, attempt submission | 403 Forbidden error displayed | ✅ Django blocks submission with standard "CSRF verification failed" message | ✅ Pass |
 | Session Management | Try to access after logout | No access to protected pages | ✅ Secured | ✅ Pass |
+| Login Redirect | Log in as a new user (no username) and as an established user | New/incomplete users go to profile setup; established users go to their own profile page (`login_redirect`) | ✅ Verified in code (`accounts/views.py`, `LOGIN_REDIRECT_URL`) | ✅ Pass |
+| Logout Method | Visit the logout URL with a GET request | Logout does not happen on GET; logout requires POST (`ACCOUNT_LOGOUT_ON_GET = False`) | ✅ Verified in settings | ✅ Pass |
+| Security Headers in Production | Run with `DEBUG=False` and inspect response headers/settings | `SECURE_CSP` header sent (allowlisted CDNs/fonts/reCAPTCHA/S3, `object-src 'none'`, `frame-ancestors 'none'`); HSTS one year incl. subdomains, SSL redirect, `nosniff`, `X-Frame-Options: DENY`. `'unsafe-inline'` remains in `script-src`/`style-src` for existing inline `style=""` attributes and social-account `onclick` handlers (known debt) | ✅ Verified in code (`modmixx/settings.py`, `core/tests/test_security_settings.py`); secure settings stay off in development (`DEBUG=True`) | ✅ Pass |
+| Email Verification | Register without verifying email | Verification is optional (`ACCOUNT_EMAIL_VERIFICATION = "optional"`), accounts remain usable | ✅ Verified in settings | ✅ Pass |
 
 ### File Upload Security
 
@@ -582,31 +612,32 @@ Testing error handling, edge cases, and security measures.
 | File Type Validation | Upload non-audio file | Rejection with error message | ✅ Rejected | ✅ Pass |
 | File Size Limits | Upload >100MB file | Rejection with size error | ✅ Rejected | ✅ Pass |
 | Malicious Files | Upload .exe file renamed as malicious-song.mp3.exe | File rejected due to executable extension | ✅ Upload blocked  | ✅ Pass |
-| Invalid Audio Content | Upload text file renamed as fake-song.mp3 | File accepted based on extension (content validation planned for future enhancement) | ✅ Extension validation working, file accepted | ✅ Pass |
+| Invalid Audio Content | Upload text file renamed as fake-song.mp3 | Rejected: the claimed content type is not trusted — the bytes are parsed with Mutagen and must parse as the audio family the extension claims | ✅ "Uploaded file is not a valid audio file..." error shown, nothing reaches storage | ✅ Pass |
 
 ### Input Validation & XSS Protection
 
 | Test Case | Input Attempted | Expected Behaviour | Result | Status | Evidence |
 |-----------|-----------------|-------------------|--------|--------|----------|
-| HTML Injection | `<script>alert('XSS')</script>` in profile bio field | HTML tags blocked, error message displayed | ✅ "No HTML tags are allowed" message shown | ✅ Pass | ![HTML validation screenshot](docs/images/test-screenshots/security-validation.png) |
+| HTML Injection | `<script>alert('XSS')</script>` in profile bio field | HTML tags blocked, error message displayed | ✅ "HTML tags are not allowed in bio." message shown | ✅ Pass | ![HTML validation screenshot](docs/images/test-screenshots/security-validation.png) |
+| HTML in Comment | `<script>` tags in a comment | Stored as inert text (not blocked): templates autoescape and the edit script uses `textContent`, so it renders literally and never executes | ✅ Displays as text | ✅ Pass |  |
 
 ### ProfileForm Security Testing - Content Moderation
 
 | Test Case | Input | Field | Expected Behaviour | Result | Status | Evidence |
 |-----------|-------|-------|-------------------|--------|--------|----------|
 | **Mild Offensive Content** | Moderately inappropriate language | Display Name | May not trigger if below 0.7 threshold | ✅ Toxicity score below threshold, allowed | ✅ Pass |  |
-| **Highly Toxic Content** |  Offensive language | Display Name | "Your display name may contain inappropriate language" error | ✅ Blocked with Perspective API error | ✅ Pass | ![Highly Toxic Content Evidence](docs/images/test-screenshots/profile-display-name-moderation.png) |
-| **Bio Content Moderation** | Same highly toxic content | Bio | "Your bio may contain inappropriate language" error | ✅ Perspective API working on bio field | ✅ Pass | ![Bio Content Moderation Evidence](docs/images/test-screenshots/bio-moderation.png) |
+| **Highly Toxic Content** |  Offensive language | Display Name | "Your display name may contain inappropriate language" error | ✅ Blocked with OpenAI Moderations API error | ✅ Pass | ![Highly Toxic Content Evidence](docs/images/test-screenshots/profile-display-name-moderation.png) |
+| **Bio Content Moderation** | Same highly toxic content | Bio | "Your bio may contain inappropriate language" error | ✅ OpenAI Moderations API working on bio field | ✅ Pass | ![Bio Content Moderation Evidence](docs/images/test-screenshots/bio-moderation.png) |
 | **Pronouns Moderation** | Offensive language | Pronouns | "Your pronouns may contain inappropriate language" error | ✅ All fields have consistent moderation | ✅ Pass | ![Pronouns Moderation Evidence](docs/images/test-screenshots/pronouns-moderation.png) | 
-| **Username Moderation - Before Fix** | Inappropriate language | Username | Should be blocked by Perspective API | ❌ **Gap Identified** - Username missing content moderation | ❌ Fail  | **FIXED** see next row 
-| **Username Moderation - After Fix** | Same inappropriate content | Username | "Your username may contain inappropriate language" error | ✅ Perspective API now covers username field | ✅ Pass | ![Username Moderation Evidence](docs/images/test-screenshots/username-moderation.png) |
+| **Username Moderation - Before Fix** | Inappropriate language | Username | Should be blocked by the moderation API | ❌ **Gap Identified** - Username missing content moderation | ❌ Fail  | **FIXED** see next row 
+| **Username Moderation - After Fix** | Same inappropriate content | Username | "Your username may contain inappropriate language" error | ✅ OpenAI Moderations API now covers username field | ✅ Pass | ![Username Moderation Evidence](docs/images/test-screenshots/username-moderation.png) |
 
-**Testing Note:** Perspective API uses a 0.7 toxicity threshold - mild inappropriate content may be allowed while severely toxic content is blocked. This demonstrates the API's nuanced content analysis capabilities.
+**Testing Note:** Text moderation now uses the OpenAI Moderations API (`core/utils.py`, `get_toxicity_score`), which returns the highest category score; callers block above a 0.7 threshold (5s timeout, no retries, fail-open with the exception type logged only) — mild inappropriate content may be allowed while severely toxic content is blocked. The screenshots above were captured with the previous provider and should be recaptured against the current one.
 
 **Moderation Gap Identified and Resolved:**
-- **Issue**: Username field missing Perspective API content moderation while other fields had it
+- **Issue**: Username field missing content moderation while other fields had it
 - **Root Cause**: Inconsistent validation implementation across form fields  
-- **Fix Applied**: Added Perspective API moderation block to `clean_username()` method:
+- **Fix Applied**: Added a moderation block to `clean_username()` method (now backed by the OpenAI Moderations API):
   ```python
   try:
       toxicity = get_toxicity_score(username)
@@ -618,17 +649,18 @@ Testing error handling, edge cases, and security measures.
   except ValidationError:
       raise
   except Exception:
-      pass  # Allow if API fails
+      pass  # Fail open if the API call fails (logged by type only)
   ```
 
 ### Content Moderation
 
 | Test Case | Steps | Expected Behaviour | Result | Status | Evidence |
 |-----------|-------|-------------------|--------|--------|--------------------------|
-| Toxic Comment | Submit comment with offensive content | Perspective API blocks toxic content | ✅ Blocked | ✅ Pass | ![Toxic Comment Evidence](docs/images/test-screenshots/gifs/toxic-comment.gif)  |
-| Track Title and Description | Submit track with offensive title/description | Perspective API blocks toxic content | ✅ Blocked | ✅ Pass | ![Track Title and Description Evidence](docs/images/test-screenshots/upload-content-form.png)  |
-| Inappropriate Image - High Confidence | Upload inappropriate profile image (moderation settings are currently configured to flag images of smoking 🚬 for testing this feature. Future moderation settings will be more comprehensive and lenient.) | Rekognition flags content | ✅ Flagged | ✅ Pass | ![Moderation Flag](docs/images/test-screenshots/gifs/smoking-moderation.gif) |
-| Borderline Image Content - Low Confidence | Upload ambiguous content (cheese plant image - Rekognition confidence settings deliberately lowered for testing to demonstrate admin review workflow - (it thinks it's a different type of plant)) | Image flagged for admin review, user sees "pending moderation" message, content hidden until admin approval | ✅ Flagged for review, user notified of pending status | ✅ Pass | ![Cheese Plant Moderation](docs/images/test-screenshots/gifs/cheese-plant-pending-moderation.gif) |
+| Toxic Comment | Submit comment with offensive content | OpenAI Moderations API blocks toxic content (max category score `> 0.7`) | ✅ Blocked | ✅ Pass | ![Toxic Comment Evidence](docs/images/test-screenshots/gifs/toxic-comment.gif)  |
+| Track Title and Description | Submit track with offensive title/description | OpenAI Moderations API blocks toxic content | ✅ Blocked | ✅ Pass | ![Track Title and Description Evidence](docs/images/test-screenshots/upload-content-form.png)  |
+| Inappropriate Image - High Confidence | Upload an image scoring at/above its tier threshold (illicit 99%, sexual/violence/hate 85%, other 80%) | OpenAI Moderations API flags the image | ✅ Flagged | ✅ Pass | ![Moderation Flag — historical GIF recorded with the previous provider; recapture needed](docs/images/test-screenshots/gifs/smoking-moderation.gif) |
+| Borderline Image Content | Upload ambiguous content that scores above its tier threshold | Image flagged for staff review and held PENDING: hidden from other users, previewable by its owner with a "pending moderation" message, and visible in the staff moderation queue | ✅ Flagged for review, owner notified of pending status | ✅ Pass | ![Cheese Plant Moderation — historical GIF recorded with the previous provider; recapture needed](docs/images/test-screenshots/gifs/cheese-plant-pending-moderation.gif) |
+| Moderation API Failure | Moderation call times out or errors (5s timeout, no retries) | Fail-open: submission proceeds and only the exception type is logged (never the API key) | ✅ Verified (`tracks/services/moderation.py`, `core/tests/test_openai_text_moderation.py`) | ✅ Pass |  |
 
 ### Error Handling
 
@@ -687,23 +719,23 @@ AWS S3 integration demonstrates proper cloud storage management with efficient f
 **Bug Found During Final Testing:**
 - **Issue**: JavaScript error in audio player - missing showStickyPlayer method
 - **Fix Applied**: Removed feature call, preventing error and ran eslint again to ensure no new issues
-- **Future Enhancement**: Sticky player functionality planned for next release
+- **Since Implemented**: A custom audio player (shared across feed, track detail, and profile, with waveform and spectrogram) has since replaced the native-only player; see Audio Player Testing above
 - **Impact**: Audio playback works correctly, no user-facing impact
 
 ## Future Testing Scope
 
-**Planned Testing Improvements:**
-- **Automated Regression Testing**: Django unit tests, integration tests, and JavaScript test suites to catch breaking changes during development
+**Implemented Testing Infrastructure:**
+- **Automated Regression Testing**: Django test suites live in a `tests/` package per app and run in CI on every push and pull request (system check, deploy check, then `python manage.py test` — see "Automated Tests" under Python Code Quality)
 
 **Lessons Learned:**
-Regression testing would have been incredibly valuable during development. Occasionally features broke when adding new functionality, and without automated tests, these issues weren't discovered until several commits later, making troubleshooting significantly more time-consuming. Future versions will implement comprehensive test coverage from the start of development.
+Regression testing would have been incredibly valuable during development. Occasionally features broke when adding new functionality, and without automated tests, these issues weren't discovered until several commits later, making troubleshooting significantly more time-consuming. Comprehensive automated coverage (documented above) is now in place, and new features should ship with tests from the start.
 
 **Testing Summary:**
 - **Manual Testing**: All core functionality verified across devices
 - **User Stories**: All acceptance criteria met  
 - **Defensive Programming**: Security measures and error handling verified
 - **Cross-browser**: Consistent functionality across all tested browsers
-- **Future Enhancement**: Automated regression testing pipeline planned
+- **Automated Tests**: CI pipeline implemented (check, deploy check, test suite on every push/pull request)
 
 **Last Updated: [25/08/2025]**
 
