@@ -191,24 +191,19 @@
                                     {% endif %}
                                 </div>
                             </div>
-                            <!-- Audio player: custom controls are driven by
-                                 static/js/player.js; without JS the native
-                                 controls stay visible instead. One source
-                                 with the real MIME type, like the feed. -->
+                            <!-- Play trigger (#84): player.js loads the
+                                 track named by these data attributes into
+                                 the pinned bar in base.html; there is no
+                                 per-track <audio> element here. -->
                             <div class="mt-3">
                                 <div class="audio-player"
                                      data-audio-player
-                                     data-track-slug="{{ track.slug }}"
+                                     data-player-slug="{{ track.slug }}"
                                      data-track-title="{{ track.title }}"
+                                     data-track-artist="{{ profile.display_name|default:profile.username }}"
+                                     data-audio-src="{{ track.audio_file.url }}"
+                                     data-track-artwork="{{ track_image_url|default:'' }}"
                                      data-audio-stream-url="{% url 'track_audio_stream' track.slug %}">
-                                    <audio preload="metadata"
-                                           class="w-100"
-                                           data-audio-element
-                                           data-track-slug="{{ track.slug }}"
-                                           aria-label="Audio for {{ track.title }} by {{ profile.display_name|default:profile.username }}">
-                                        <source src="{{ track.audio_file.url }}" type="{{ track.audio_mime_type }}">
-                                        Your browser does not support the audio element.
-                                    </audio>
                                     <!-- Waveform drawn by player.js from the
                                          same-origin stream above; stays hidden
                                          without JS or if decoding fails. -->
@@ -231,41 +226,11 @@
                                             </span>
                                             <span class="visually-hidden" data-player-toggle-label>Play</span>
                                         </button>
-                                        <span class="audio-player__time" data-player-elapsed aria-hidden="true">0:00</span>
-                                        <input type="range"
-                                               class="audio-player__seek"
-                                               data-player-seek
-                                               min="0"
-                                               max="100"
-                                               value="0"
-                                               step="0.1"
-                                               aria-label="Seek through {{ track.title }}">
-                                        <span class="audio-player__time" data-player-remaining aria-hidden="true">-0:00</span>
-                                        <button type="button"
-                                                class="audio-player__mute"
-                                                data-player-mute
-                                                aria-label="Mute {{ track.title }}"
-                                                aria-pressed="false">
-                                            <span aria-hidden="true">
-                                                <i class="fa fa-volume-high audio-player__icon--sound"></i>
-                                                <i class="fa fa-volume-xmark audio-player__icon--muted"></i>
-                                            </span>
-                                            <span class="visually-hidden">Mute</span>
-                                        </button>
-                                        <input type="range"
-                                               class="audio-player__volume"
-                                               data-player-volume
-                                               min="0"
-                                               max="1"
-                                               step="0.05"
-                                               value="1"
-                                               aria-label="Volume for {{ track.title }}">
                                         <span class="visually-hidden"
                                               data-player-announcer
                                               aria-live="polite"
                                               aria-atomic="true"></span>
                                     </div>
-                                    <p class="audio-player__error" data-player-error role="alert" hidden></p>
                                 </div>
                             </div>
                         </div>
@@ -380,48 +345,4 @@
     </div>
 {% endblock %}
 
-{% block extra_js %}
-    <script src="{% static 'js/player.js' %}"></script>
-    <script src="{% static 'js/profile.js' %}"></script>
-    {% if not is_owner and user.is_authenticated %}
-    <script>
-        // Follow is a plain POST form, so it works without JS. With JS
-        // on, intercept the submit like the like toggle in feed.js and
-        // let the server JSON update the button and the counts.
-        document.addEventListener('submit', function(e) {
-            var form = e.target;
-            if (!form.classList || !form.classList.contains('follow-form')) return;
-            e.preventDefault();
-            fetch(form.action, {
-                method: 'POST',
-                headers: {
-                    'X-Requested-With': 'XMLHttpRequest'
-                },
-                body: new FormData(form)
-            })
-                .then(function(response) {
-                    if (!response.ok) throw new Error('Network error');
-                    return response.json();
-                })
-                .then(function(data) {
-                    var button = form.querySelector('[data-follow-toggle]');
-                    if (button) {
-                        button.textContent = data.following ? 'Unfollow' : 'Follow';
-                        button.classList.toggle('btn-primary', !data.following);
-                        button.classList.toggle('btn-outline-primary', data.following);
-                        button.setAttribute('aria-pressed', String(data.following));
-                    }
-                    var counts = document.querySelector('[data-follow-counts]');
-                    if (counts) {
-                        var followingCount = counts.dataset.followingCount || '0';
-                        var label = data.followers_count === 1 ? 'follower' : 'followers';
-                        counts.textContent = data.followers_count + ' ' + label + ' · ' + followingCount + ' following';
-                    }
-                })
-                .catch(function(error) {
-                    console.error('Error:', error);
-                });
-        });
-    </script>
-    {% endif %}
-{% endblock %}
+{# Page scripts (player/profile, incl. follow) are loaded by base.html since #84, so they survive PJAX swaps; no extra_js here. #}

@@ -102,23 +102,20 @@
                             <p class="track-description">
                                 {% if track.description %}{{ track.description|truncatewords:10 }}{% endif %}
                             </p>
-                            <!-- Audio player at bottom: custom controls are
-                                 driven by static/js/player.js; without JS the
-                                 native controls below stay visible instead. -->
+                            <!-- Play trigger (#84): no per-card <audio> any
+                                 more. player.js loads the track named by
+                                 these data attributes into the single
+                                 pinned bar in base.html, which owns the
+                                 seek/volume controls. Hidden without JS. -->
                             <div class="track-audio-section">
                                 <div class="audio-player"
                                      data-audio-player
-                                     data-track-slug="{{ track.slug }}"
+                                     data-player-slug="{{ track.slug }}"
                                      data-track-title="{{ track.title }}"
+                                     data-track-artist="{{ track.user.profile.display_name }}"
+                                     data-audio-src="{{ track.audio_file.url }}"
+                                     data-track-artwork="{% if track.track_image and track.moderation_status == "APPROVED" %}{{ track.track_image.url }}{% endif %}"
                                      data-audio-stream-url="{% url 'track_audio_stream' track.slug %}">
-                                    <audio preload="metadata"
-                                           class="w-100"
-                                           data-audio-element
-                                           data-track-slug="{{ track.slug }}"
-                                           aria-label="Audio for {{ track.title }} by {{ track.user.profile.display_name }}">
-                                        <source src="{{ track.audio_file.url }}" type="{{ track.audio_mime_type }}">
-                                        Your browser does not support the audio element.
-                                    </audio>
                                     <!-- Waveform drawn by player.js from the
                                          same-origin stream above; stays hidden
                                          without JS or if decoding fails. -->
@@ -141,41 +138,11 @@
                                             </span>
                                             <span class="visually-hidden" data-player-toggle-label>Play</span>
                                         </button>
-                                        <span class="audio-player__time" data-player-elapsed aria-hidden="true">0:00</span>
-                                        <input type="range"
-                                               class="audio-player__seek"
-                                               data-player-seek
-                                               min="0"
-                                               max="100"
-                                               value="0"
-                                               step="0.1"
-                                               aria-label="Seek through {{ track.title }}">
-                                        <span class="audio-player__time" data-player-remaining aria-hidden="true">-0:00</span>
-                                        <button type="button"
-                                                class="audio-player__mute"
-                                                data-player-mute
-                                                aria-label="Mute {{ track.title }}"
-                                                aria-pressed="false">
-                                            <span aria-hidden="true">
-                                                <i class="fa fa-volume-high audio-player__icon--sound"></i>
-                                                <i class="fa fa-volume-xmark audio-player__icon--muted"></i>
-                                            </span>
-                                            <span class="visually-hidden">Mute</span>
-                                        </button>
-                                        <input type="range"
-                                               class="audio-player__volume"
-                                               data-player-volume
-                                               min="0"
-                                               max="1"
-                                               step="0.05"
-                                               value="1"
-                                               aria-label="Volume for {{ track.title }}">
                                         <span class="visually-hidden"
                                               data-player-announcer
                                               aria-live="polite"
                                               aria-atomic="true"></span>
                                     </div>
-                                    <p class="audio-player__error" data-player-error role="alert" hidden></p>
                                 </div>
                                 <!-- Like toggle and comments link -->
                                 <div class="mt-2 d-flex gap-3 align-items-center">
@@ -451,9 +418,5 @@
         </div>
     </div>
 {% endblock %}
-{% block extra_js %}
-    {% load static %}
-    <script src="{% static 'js/upload.js' %}"></script>
-    <script src="{% static 'js/player.js' %}"></script>
-    <script src="{% static 'js/feed.js' %}"></script>
-{% endblock %}
+{# Page scripts (upload/player/feed) are loaded by base.html since #84,
+   so they survive PJAX swaps of <main>; no extra_js here. #}
