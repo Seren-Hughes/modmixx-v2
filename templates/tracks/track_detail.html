@@ -205,28 +205,37 @@
                 </div>
                 <!-- Report form, detail page only. Reports land in the
                      admin moderation queue; nothing about them is
-                     shown publicly. -->
+                     shown publicly. The details disclosure keeps the
+                     form hidden until Report is pressed and still works
+                     without JS, unlike a button toggling a hidden
+                     region, so the plain POST below is unchanged. -->
                 <div class="mt-4">
-                    <h2 class="h6">Report this track</h2>
-                    <form method="post"
-                          action="{% url 'track_report' track.slug %}"
-                          id="report-form"
-                          class="report-form">
-                        {% csrf_token %}
-                        <div class="mb-2">
-                            <label class="visually-hidden" for="report-reason">Reason for reporting this track (optional)</label>
-                            <textarea class="form-control"
-                                      id="report-reason"
-                                      name="reason"
-                                      rows="2"
-                                      maxlength="500"
-                                      placeholder="Why are you reporting this track? (optional)"></textarea>
-                        </div>
-                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                    <details>
+                        <summary class="btn btn-outline-danger btn-sm"
+                                 style="list-style: none">
                             <i class="fa fa-flag me-1"></i> Report
-                        </button>
-                        <p class="form-text">Your report goes to the moderation team and is not shown publicly.</p>
-                    </form>
+                        </summary>
+                        <h2 class="h6 mt-3">Report this track</h2>
+                        <form method="post"
+                              action="{% url 'track_report' track.slug %}"
+                              id="report-form"
+                              class="report-form">
+                            {% csrf_token %}
+                            <div class="mb-2">
+                                <label class="visually-hidden" for="report-reason">Reason for reporting this track (optional)</label>
+                                <textarea class="form-control"
+                                          id="report-reason"
+                                          name="reason"
+                                          rows="2"
+                                          maxlength="500"
+                                          placeholder="Why are you reporting this track? (optional)"></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-outline-danger btn-sm">
+                                <i class="fa fa-flag me-1"></i> Submit report
+                            </button>
+                            <p class="form-text">Your report goes to the moderation team and is not shown publicly.</p>
+                        </form>
+                    </details>
                 </div>
             </div>
         </div>
