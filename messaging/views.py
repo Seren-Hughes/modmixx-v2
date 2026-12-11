@@ -14,6 +14,7 @@ from accounts.models import Profile
 
 from .forms import MessageForm
 from .models import Block, Conversation, Message, MessageReport
+from .notifications import send_message_notification
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,18 @@ def thread(request, pk):
                     # Touching updated_at keeps the conversation
                     # sorting by recent activity in the inbox too.
                     conversation.save(update_fields=["updated_at"])
+                    # Only a saved message notifies, so blocked and
+                    # toxic sends reach nobody. The helper never
+                    # raises; a failed email cannot undo this send.
+                    send_message_notification(
+                        message,
+                        request.build_absolute_uri(
+                            reverse(
+                                "messaging:thread",
+                                kwargs={"pk": conversation.pk},
+                            )
+                        ),
+                    )
                     return redirect(
                         "messaging:thread", pk=conversation.pk
                     )
