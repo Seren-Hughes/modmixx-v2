@@ -95,3 +95,81 @@ class Message(models.Model):
 
     def __str__(self):
         return f"{self.sender}: {self.body[:30]}"
+
+
+class Block(models.Model):
+    """One user blocking another from direct messages.
+
+    Only the blocker's row exists, but the send check treats a block
+    in either direction as freezing the conversation: while a block
+    stands neither side can send, and the blocker stops seeing the
+    conversation in their inbox and thread list altogether. The
+    blocked user still sees the conversation and its history; they
+    just cannot add to it.
+    """
+
+    blocker = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="blocking",
+    )
+    blocked = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="blocked_by",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["blocker", "blocked"],
+                name="unique_block_per_pair",
+            ),
+            # Same backstop as Follow: a self-block row must never be
+            # storable, however it is written.
+            models.CheckConstraint(
+                condition=~models.Q(blocker=models.F("blocked")),
+                name="block_not_self",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.blocker} blocks {self.blocked}"
+
+
+class MessageReport(models.Model):
+    """A report on a single message, for the admin moderation queue."""
+
+    STATUS_CHOICES = (
+        ("pending", "Pending"),
+        ("reviewed", "Reviewed"),
+    )
+
+    message = models.ForeignKey(
+        Message,
+        on_delete=models.CASCADE,
+        related_name="reports",
+    )
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="message_reports",
+    )
+    # Optional detail from the reporter. The view trims and caps it at
+    # the field length; admins read the rest in the moderation queue.
+    reason = models.TextField(max_length=500, blank=True)
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="pending"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return (
+            f"Report of message {self.message_id} "
+            f"by {self.reporter} ({self.status})"
+        )
