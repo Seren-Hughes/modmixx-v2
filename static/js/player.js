@@ -30,10 +30,13 @@
 
   The spectrogram (#28, reworked in #74) is static, Audacity-style:
   computed offline from that decoded buffer with a small plain-JS FFT
-  and rendered for the whole track, so its timeline aligns with the
-  waveform (same left/right edges; left is time zero, right is the
-  end) and the playhead is drawn at currentTime/duration. Nothing in
-  the spectrogram touches the <audio> element: no MediaElementSource
+  and rendered for the whole track. Its plot is inset by a frequency
+  axis on the left (#90), so spectrogram time zero sits that inset
+  (~44px) right of the waveform's start and its end a few px inside
+  the right edge; within the plot, left is still time zero and right
+  is the end, and the playhead is drawn at currentTime/duration
+  across the plot only. Nothing in the spectrogram touches the
+  <audio> element: no MediaElementSource
   graph and no assignment to its src, ever. The earlier live version
   swapped the element to a blob URL to feed an AnalyserNode; that swap
   could itself fail to load and surface the "could not be played"
@@ -69,6 +72,22 @@
   const SPECTROGRAM_MIN_FREQ = 20;
   const SPECTROGRAM_MAX_FREQ = 16000;
   const SPECTROGRAM_BANDS = 72;
+  // Axis insets inside the spectrogram canvas (#90): the plot (the
+  // scaled whole-track image) gives up a left strip for frequency
+  // labels and a bottom strip for time labels, so both sit on the
+  // same canvas as the graph they annotate and resize with it.
+  const SPECTROGRAM_AXIS_LEFT = 44;
+  const SPECTROGRAM_AXIS_BOTTOM = 20;
+  const SPECTROGRAM_AXIS_TOP = 8;
+  const SPECTROGRAM_AXIS_RIGHT = 8;
+  const SPECTROGRAM_FREQ_LABELS = [
+    [20, '20Hz'],
+    [100, '100Hz'],
+    [500, '500Hz'],
+    [1000, '1kHz'],
+    [4000, '4kHz'],
+    [16000, '16kHz']
+  ];
   // Magnitudes are mapped relative to the track's loudest bin, so a
   // quiet recording still uses the palette; -80dB below that peak is
   // the dark end. Relative mapping keeps a track's soft/loud balance.
@@ -77,18 +96,21 @@
   let spectrogramPalette = null;
   let fftTables = null; // bit-reversal, twiddles and Hann window, built once
 
-  // 256-entry heat palette (dark violet -> magenta -> orange ->
-  // yellow), built once and shared by every player: indices are the
-  // 0..255 magnitude steps computeSpectrogramColumns() produces, so a
-  // lookup table is cheaper than interpolating a gradient per cell.
+  // 256-entry brand palette (#90): silence stays near-black violet
+  // (the canvas background), then brand purple #B544D0 -> hot pink
+  // #F82170 -> orange #F3682C -> yellow #FFD20B as energy rises, so
+  // loud parts land on the warm brand end. Built once and shared by
+  // every player: indices are the 0..255 magnitude steps
+  // computeSpectrogramColumns() produces, so a lookup table is
+  // cheaper than interpolating a gradient per cell.
   function spectrogramColors() {
     if (spectrogramPalette) return spectrogramPalette;
     const stops = [
       [11, 6, 24],
-      [59, 15, 79],
-      [181, 21, 158],
-      [255, 133, 0],
-      [255, 210, 63]
+      [181, 68, 208],
+      [248, 33, 112],
+      [243, 104, 44],
+      [255, 210, 11]
     ];
     spectrogramPalette = [];
     for (let i = 0; i < 256; i++) {
@@ -314,7 +336,10 @@
         indices[i] = Math.round(((db - SPECTROGRAM_MIN_DB) / -SPECTROGRAM_MIN_DB) * 255);
       }
     }
-    return { indices: indices, columnCount: columnCount };
+    // maxFreq/duration ride along so the axis labels (#90) align to
+    // the bands actually computed (maxFreq is capped by the decode
+    // sample rate) and to the decoded track length.
+    return { indices: indices, columnCount: columnCount, maxFreq: maxFreq, duration: buffer.duration };
   }
 
   // Fetch same-origin audio bytes and decode them once per stream URL,
@@ -386,6 +411,13 @@
     let spectrogramImage = null;
     let spectrogramResizeObserver = null;
     let spectrogramPlayheadColor = '#F82170';
+    // Axis label inputs (#90): decoded duration/top frequency from
+    // the columns the image was built from (see buildSpectrogramImage),
+    // and the charcoal label colour read from --color-text alongside
+    // the playhead colour, so labels follow the brand text colour.
+    let spectrogramDuration = 0;
+    let spectrogramMaxFreq = SPECTROGRAM_MAX_FREQ;
+    let spectrogramLabelColor = '#24343c';
 
     root.dataset.playerBound = '1';
     root.classList.add('is-enhanced');
@@ -434,11 +466,12 @@
         : 0;
       const playedX = progress * width;
       const styles = window.getComputedStyle(waveform);
-      // Brand orange for the played part, charcoal (the text colour)
-      // at low opacity for the rest, so the strip reads on the clear
+      // Hot pink for the played part (#89, the original waveform
+      // colour), pale grey for the rest -- the unplayed tone the
+      // waveform started with, kept flat (no alpha) on the clear
       // background the page shows through (see player.css).
-      const playedColor = styles.getPropertyValue('--color-primary-orange').trim() || '#F3682C';
-      const unplayedColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
+      const playedColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
+      const unplayedColor = '#d9dee3';
       const slot = width / waveformPeaks.length;
       const barWidth = Math.max(2, slot * 0.6);
       for (let i = 0; i < waveformPeaks.length; i++) {
@@ -447,7 +480,6 @@
         const y = (height - barHeight) / 2;
         const played = x + barWidth / 2 <= playedX;
         ctx.fillStyle = played ? playedColor : unplayedColor;
-        ctx.globalAlpha = played ? 1 : 0.35;
         // Rounded (pill) ends; the radius is capped by the bar's own
         // width/height so a 2-3px bar still draws instead of failing.
         const radius = Math.min(barWidth / 2, barHeight / 2);
@@ -521,15 +553,18 @@
       syncTimes();
     }
 
-    // --- Spectrogram (static, #74) ---------------------------------
+    // --- Spectrogram (static, #74; axes #90) -----------------------
     // The whole-track image is rendered once at column resolution
     // (columnCount x SPECTROGRAM_BANDS pixels) from the cached column
-    // indices, then scaled to the canvas on every draw: a resize or a
-    // playhead move is one drawImage plus the playhead line, and the
-    // timeline stays aligned with the waveform because both span the
-    // container's full width (left = 0s, right = end of track). This
-    // section never touches the <audio> element -- no graph, no
-    // src -- so nothing here can break or silence playback.
+    // indices, then scaled to the plot area on every draw: a resize
+    // or a playhead move is one drawImage plus the playhead line and
+    // axis labels. The plot gives up insets for those labels (left
+    // for frequency, bottom for time), so its timeline starts
+    // SPECTROGRAM_AXIS_LEFT px right of the waveform's start -- the
+    // canvas still spans the container's full width, which keeps the
+    // offset to that one inset. This section never touches the
+    // <audio> element -- no graph, no src -- so nothing here can
+    // break or silence playback.
 
     function spectrogramSupported() {
       const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -539,6 +574,8 @@
     function buildSpectrogramImage(buffer) {
       const columns = computeSpectrogramColumns(buffer);
       if (!columns || !columns.columnCount) return null;
+      spectrogramDuration = columns.duration || buffer.duration || 0;
+      spectrogramMaxFreq = columns.maxFreq || SPECTROGRAM_MAX_FREQ;
       const image = document.createElement('canvas');
       image.width = columns.columnCount;
       image.height = SPECTROGRAM_BANDS;
@@ -572,20 +609,73 @@
         spectrogramCanvas.height = pixelHeight;
         const styles = window.getComputedStyle(spectrogram);
         spectrogramPlayheadColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
+        spectrogramLabelColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      // Plot area inside the axis insets (#90): setting the image
+      // into this rect (instead of the whole canvas) is what leaves
+      // room for the frequency labels on the left and time labels
+      // below, on every redraw including resizes.
+      const plotLeft = SPECTROGRAM_AXIS_LEFT;
+      const plotTop = SPECTROGRAM_AXIS_TOP;
+      const plotWidth = Math.max(1, width - plotLeft - SPECTROGRAM_AXIS_RIGHT);
+      const plotHeight = Math.max(1, height - plotTop - SPECTROGRAM_AXIS_BOTTOM);
+      const plotRight = plotLeft + plotWidth;
+      const plotBottom = plotTop + plotHeight;
       ctx.fillStyle = SPECTROGRAM_BACKGROUND;
       ctx.fillRect(0, 0, width, height);
+      // Pale axis strips: the labels are charcoal (above), which
+      // would vanish on the dark plot background, so the insets
+      // themselves are painted page-white like a printed graph axis.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, plotLeft, height);
+      ctx.fillRect(0, plotBottom, width, height - plotBottom);
       // Crisp blocks rather than interpolation between columns.
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(spectrogramImage, 0, 0, width, height);
+      ctx.drawImage(spectrogramImage, plotLeft, plotTop, plotWidth, plotHeight);
+      ctx.font = '11px system-ui, sans-serif';
+      // Frequency axis: labels (and a faint gridline each) at the
+      // log positions the bands were computed for, so a label sits
+      // level with the frequencies it names. Labels above the
+      // computed top frequency (a low sample rate caps it) are
+      // skipped rather than drawn past the plot edge.
+      const maxFreq = spectrogramMaxFreq || SPECTROGRAM_MAX_FREQ;
+      const logRange = Math.log(maxFreq / SPECTROGRAM_MIN_FREQ);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right';
+      SPECTROGRAM_FREQ_LABELS.forEach(function(entry) {
+        const freq = entry[0];
+        if (freq > maxFreq) return;
+        const y = plotBottom - (Math.log(freq / SPECTROGRAM_MIN_FREQ) / logRange) * plotHeight;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.beginPath();
+        ctx.moveTo(plotLeft, y);
+        ctx.lineTo(plotRight, y);
+        ctx.stroke();
+        ctx.fillStyle = spectrogramLabelColor;
+        ctx.fillText(entry[1], plotLeft - 6, y);
+      });
+      // Time axis: start, midpoint and the decoded track length
+      // (spectrogramDuration, from the buffer the image was built
+      // from; the element's own duration is the fallback before
+      // that decode lands).
+      const trackDuration = spectrogramDuration ||
+        (window.Number.isFinite(audio.duration) ? audio.duration : 0);
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = spectrogramLabelColor;
+      ctx.textAlign = 'left';
+      ctx.fillText('0:00', plotLeft, plotBottom + 3);
+      ctx.textAlign = 'center';
+      ctx.fillText(formatTime(trackDuration / 2), plotLeft + plotWidth / 2, plotBottom + 3);
+      ctx.textAlign = 'right';
+      ctx.fillText(formatTime(trackDuration), plotRight, plotBottom + 3);
       const duration = audio.duration;
       const progress = window.Number.isFinite(duration) && duration > 0
         ? (audio.currentTime || 0) / duration
         : 0;
-      const playedX = progress * width;
+      const playedX = plotLeft + progress * plotWidth;
       ctx.fillStyle = spectrogramPlayheadColor;
-      ctx.fillRect(Math.min(Math.max(playedX - 1, 0), width - 2), 0, 2, height);
+      ctx.fillRect(Math.min(Math.max(playedX - 1, plotLeft), plotRight - 2), plotTop, 2, plotHeight);
     }
 
     function setSpectrogramToggle(on) {

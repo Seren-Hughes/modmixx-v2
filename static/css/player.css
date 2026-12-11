@@ -182,12 +182,17 @@
    statically from the decoded audio for the whole track (#74).
    Hidden until its toggle is pressed; the dark background matches
    the low end of its colour map, so a still-decoding spectrogram
-   reads as an empty strip rather than a flash of unpainted canvas. */
+   reads as an empty strip rather than a flash of unpainted canvas.
+   Tall enough to read the frequency axis (#90): the canvas paints
+   its own axis labels in insets inside this box (see player.js). */
 .audio-player__spectrogram {
-    height: 120px;
+    height: 240px;
     margin-bottom: var(--spacing-xs);
     background: #0b0618;
     border-radius: var(--border-radius-md);
+    /* Clip the canvas (and its pale axis strips, #90) to the rounded
+       box instead of letting square canvas corners poke out. */
+    overflow: hidden;
 }
 
 .audio-player__spectrogram[hidden] {
@@ -219,7 +224,7 @@
        its toggle wraps with the other controls, so the view is
        reachable without pushing the seek slider off the card. */
     .audio-player__spectrogram {
-        height: 80px;
+        height: 160px;
     }
 
     .audio-player__volume {
