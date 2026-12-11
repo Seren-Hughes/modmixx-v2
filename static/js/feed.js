@@ -291,7 +291,8 @@ async function loadMore() {
     // would quietly drop back to every track once page one runs out.
     const params = new URLSearchParams(window.location.search);
     const feedbackParam = params.get('feedback_wanted') === '1' ? '&feedback_wanted=1' : '';
-    const res = await fetch(`/tracks/feed-api/?page=${page}${feedbackParam}`, { headers: { 'Accept': 'application/json' } });
+    const followingParam = params.get('following') === '1' ? '&following=1' : '';
+    const res = await fetch(`/tracks/feed-api/?page=${page}${feedbackParam}${followingParam}`, { headers: { 'Accept': 'application/json' } });
     if (!res.ok) throw new Error('Network error');
     const data = await res.json();
 
