@@ -69,6 +69,17 @@
   Waveform/spectrogram roots bind to the pinned element only while
   their slug is the current track; waveform clicks then seek it (or
   load that track at the clicked position when it is not current).
+  The analysis education tools (#76: EQ energy by band, stereo
+  width, loudness/headroom) are sibling panels of the spectrogram
+  in that same below-player section. They are computed lazily, on
+  first toggle, from the buffer loadDecodedAudio() already retains
+  for the detail page, by pure helpers (analyseEQ/analyseStereo/
+  analyseLoudness on channel Float32Arrays, exposed as
+  window.ModmixxPlayerAnalysis) with thin DOM rendering in
+  bindPlayer(). EQ reuses the spectrogram's FFT tables and hop
+  instead of a second FFT. Like the spectrogram they never touch
+  the <audio> element: a decode or analysis failure hides the
+  panel and leaves playback exactly as it was.
 */
 
 (function() {
@@ -268,6 +279,310 @@
     }
   }
 
+  // --- Analysis education tools (#76) ----------------------------------
+  // Pure helpers over channel Float32Arrays (no DOM, no <audio>), so
+  // synthetic signals can be fed through them in Node via
+  // window.ModmixxPlayerAnalysis (assigned at the bottom of this
+  // file). The browser adapter is channelsFromBuffer(); rendering in
+  // bindPlayer() is deliberately thin and only formats results.
+
+  // EQ bands for the long-term average spectrum. WHY these edges:
+  // they are the conventional learner-facing ranges (sub bass through
+  // presence/brilliance) and they tile 20Hz-16kHz with no gaps, so
+  // the band percentages sum to 100% of the measured energy.
+  const ANALYSIS_EQ_BANDS = [
+    { name: 'Sub bass', low: 20, high: 60 },
+    { name: 'Bass', low: 60, high: 250 },
+    { name: 'Low mids', low: 250, high: 500 },
+    { name: 'Mids', low: 500, high: 2000 },
+    { name: 'Upper mids', low: 2000, high: 4000 },
+    { name: 'Presence', low: 4000, high: 6000 },
+    { name: 'Brilliance', low: 6000, high: 16000 }
+  ];
+
+  // Mono mixdown (average of channels) shared by the spectrogram and
+  // EQ: one timeline/spectrum, and a hard-panned part stays visible
+  // in its time slot instead of vanishing from an L-only view.
+  function monoMixdown(channels) {
+    const length = channels.length ? channels[0].length : 0;
+    const mono = new Float32Array(length);
+    channels.forEach(function(data) {
+      const count = Math.min(length, data.length);
+      for (let i = 0; i < count; i++) mono[i] += data[i] / channels.length;
+    });
+    return mono;
+  }
+
+  // Frame hop shared by the spectrogram columns and the EQ average:
+  // at least SPECTROGRAM_MIN_HOP, growing so long tracks stay near
+  // SPECTROGRAM_MAX_COLUMNS frames (the FFT-work cap).
+  function spectrumHop(length) {
+    return Math.max(
+      SPECTROGRAM_MIN_HOP,
+      Math.ceil(length / SPECTROGRAM_MAX_COLUMNS)
+    );
+  }
+
+  // AudioBuffer -> channel arrays for the pure helpers. Buffers from
+  // decodeAudioData always have equal-length channels; the helpers
+  // still guard short reads.
+  function channelsFromBuffer(buffer) {
+    const channels = [];
+    if (!buffer || !buffer.numberOfChannels) return channels;
+    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
+      channels.push(buffer.getChannelData(ch));
+    }
+    return channels;
+  }
+
+  function emptyEqResult() {
+    return {
+      bands: ANALYSIS_EQ_BANDS.map(function(band) {
+        return { name: band.name, low: band.low, high: band.high, percent: 0 };
+      }),
+      silent: true,
+      strongest: null,
+      weakest: null,
+      tip: 'This track is silent or empty, so there is no EQ energy to show.'
+    };
+  }
+
+  // Long-term average spectrum grouped into ANALYSIS_EQ_BANDS. Uses
+  // the spectrogram's own machinery (2048-point FFT, Hann window via
+  // spectrogramFftTables()/fftInPlace(), same hop) over a mono
+  // mixdown, summing bin power (magnitude squared) over every frame,
+  // then reports each band's share of the total band energy (20Hz-
+  // 16kHz; energy outside that range, DC included, is not counted).
+  function analyseEQ(channels, sampleRate) {
+    if (!channels || !channels.length || !(sampleRate > 0)) return emptyEqResult();
+    const mono = monoMixdown(channels);
+    const length = mono.length;
+    if (!length) return emptyEqResult();
+    const tables = spectrogramFftTables();
+    const size = SPECTROGRAM_FFT_SIZE;
+    const hop = spectrumHop(length);
+    const power = new Float64Array(size / 2);
+    const re = new Float32Array(size);
+    const im = new Float32Array(size);
+    for (let start = 0; start < length; start += hop) {
+      for (let i = 0; i < size; i++) {
+        const index = start + i;
+        re[i] = index < length ? mono[index] * tables.window[i] : 0;
+        im[i] = 0;
+      }
+      fftInPlace(re, im, tables);
+      for (let bin = 1; bin < size / 2; bin++) {
+        power[bin] += re[bin] * re[bin] + im[bin] * im[bin];
+      }
+    }
+    const energies = ANALYSIS_EQ_BANDS.map(function(band) {
+      const high = Math.min(band.high, sampleRate / 2);
+      let lowBin = Math.max(1, Math.floor((band.low * size) / sampleRate));
+      let highBin = Math.ceil((high * size) / sampleRate);
+      if (lowBin > size / 2 - 1) lowBin = size / 2 - 1;
+      if (highBin <= lowBin) highBin = lowBin + 1;
+      if (highBin > size / 2) highBin = size / 2;
+      let energy = 0;
+      for (let bin = lowBin; bin < highBin; bin++) energy += power[bin];
+      return energy;
+    });
+    let total = 0;
+    energies.forEach(function(energy) { total += energy; });
+    if (!(total > 0) || !window.Number.isFinite(total)) return emptyEqResult();
+    const bands = ANALYSIS_EQ_BANDS.map(function(band, i) {
+      return {
+        name: band.name,
+        low: band.low,
+        high: band.high,
+        percent: (energies[i] / total) * 100
+      };
+    });
+    let strongest = bands[0];
+    let weakest = bands[0];
+    bands.forEach(function(band) {
+      if (band.percent > strongest.percent) strongest = band;
+      if (band.percent < weakest.percent) weakest = band;
+    });
+    // WHY these tip thresholds: seven bands share 100%, so an even
+    // spread is ~14% per band. 40% is roughly triple that -- one
+    // region carrying the track, worth naming. 1% over a whole
+    // track is near-absent for a whole band. Between the two, the
+    // quietest/loudest pair is the honest one-line summary.
+    let tip;
+    if (strongest.percent >= 40) {
+      tip = `Most of this track's energy sits in ${strongest.name.toLowerCase()} (${strongest.percent.toFixed(1)}%).`;
+    } else if (weakest.percent <= 1) {
+      tip = `Very little energy sits in ${weakest.name.toLowerCase()} (${weakest.percent.toFixed(1)}%), so that range barely contributes.`;
+    } else if (strongest.percent < 20 && weakest.percent >= 5) {
+      tip = 'Energy is spread fairly evenly across the bands.';
+    } else {
+      tip = `${weakest.name} is the quietest band (${weakest.percent.toFixed(1)}%), while ${strongest.name.toLowerCase()} carries the most (${strongest.percent.toFixed(1)}%).`;
+    }
+    return { bands: bands, silent: false, strongest: strongest, weakest: weakest, tip: tip };
+  }
+
+  function channelRms(data, length) {
+    let sumSq = 0;
+    for (let i = 0; i < length; i++) sumSq += data[i] * data[i];
+    return length ? Math.sqrt(sumSq / length) : 0;
+  }
+
+  // Stereo image from the first two channels: Pearson correlation
+  // between L and R (means removed, so a DC offset cannot fake a
+  // correlation), per-channel RMS, and the left share of the total
+  // RMS as the balance. A single-channel track is reported as mono
+  // with no correlation/balance rather than inventing a right side.
+  // WHY these width cut-offs: correlation near 1 means the channels
+  // are nearly identical (centred, little width); near 0 they are
+  // uncorrelated (wide); negative means they partly cancel when
+  // summed to mono (the warning case). 0.3/0.8 split that range into
+  // the plain words learners get: very wide / wide / mono-centred.
+  function analyseStereo(channels) {
+    const silentTip = 'This track is silent or empty, so there is no stereo image to describe.';
+    const silent = {
+      mono: true, silent: true, correlation: null,
+      leftRms: 0, rightRms: null, leftPercent: null, rightPercent: null,
+      description: 'Silence or empty', outOfPhase: false, tip: silentTip
+    };
+    if (!channels || !channels.length) return silent;
+    const left = channels[0];
+    if (channels.length === 1) {
+      const rms = channelRms(left, left.length);
+      if (!(rms > 0)) return silent;
+      return {
+        mono: true, silent: false, correlation: null,
+        leftRms: rms, rightRms: null, leftPercent: null, rightPercent: null,
+        description: 'Mono', outOfPhase: false,
+        tip: 'This is a mono track: one centred channel, with no left/right width.'
+      };
+    }
+    const right = channels[1];
+    const length = Math.min(left.length, right.length);
+    if (!length) return silent;
+    let sumL = 0;
+    let sumR = 0;
+    let sumSqL = 0;
+    let sumSqR = 0;
+    let sumLR = 0;
+    for (let i = 0; i < length; i++) {
+      const l = left[i];
+      const r = right[i];
+      sumL += l;
+      sumR += r;
+      sumSqL += l * l;
+      sumSqR += r * r;
+      sumLR += l * r;
+    }
+    const leftRms = Math.sqrt(sumSqL / length);
+    const rightRms = Math.sqrt(sumSqR / length);
+    if (!(leftRms > 0) && !(rightRms > 0)) {
+      return {
+        mono: false, silent: true, correlation: null,
+        leftRms: 0, rightRms: 0, leftPercent: null, rightPercent: null,
+        description: 'Silence or empty', outOfPhase: false, tip: silentTip
+      };
+    }
+    const meanL = sumL / length;
+    const meanR = sumR / length;
+    const varL = sumSqL - length * meanL * meanL;
+    const varR = sumSqR - length * meanR * meanR;
+    const cov = sumLR - length * meanL * meanR;
+    let correlation = null;
+    if (varL > 0 && varR > 0) {
+      // Clamped: floating-point sums can land a hair outside [-1, 1]
+      // for identical/opposite signals, which would read as a bug.
+      correlation = Math.max(-1, Math.min(1, cov / Math.sqrt(varL * varR)));
+    }
+    const leftPercent = (leftRms / (leftRms + rightRms)) * 100;
+    const rightPercent = 100 - leftPercent;
+    let description;
+    let tip;
+    if (correlation !== null && correlation < 0) {
+      description = 'Out of phase';
+      tip = 'Out-of-phase warning: the channels partly cancel, so this may sound thin or disappear in mono.';
+    } else if (correlation === null) {
+      description = rightRms === 0 ? 'Left only' : 'Right only';
+      tip = 'Only one channel carries signal, so there is no stereo width.';
+    } else if (correlation < 0.3) {
+      description = 'Very wide';
+      tip = 'The channels are very different, which gives a very wide stereo image.';
+    } else if (correlation < 0.8) {
+      description = 'Wide';
+      tip = 'The channels differ enough to give a wide stereo image.';
+    } else {
+      description = 'Mono / centred';
+      tip = 'The channels are nearly identical, so the image sits in the centre with little width.';
+    }
+    // A strong lean is more useful to a learner than the width word,
+    // unless the out-of-phase warning already took the tip slot.
+    // 65/35 is the point where the lean is obvious without a meter.
+    if (description !== 'Out of phase' && (leftPercent >= 65 || leftPercent <= 35)) {
+      tip = leftPercent >= 65
+        ? `The balance leans left (left ${leftPercent.toFixed(1)}%, right ${rightPercent.toFixed(1)}%).`
+        : `The balance leans right (left ${leftPercent.toFixed(1)}%, right ${rightPercent.toFixed(1)}%).`;
+    }
+    return {
+      mono: false, silent: false, correlation: correlation,
+      leftRms: leftRms, rightRms: rightRms,
+      leftPercent: leftPercent, rightPercent: rightPercent,
+      description: description, outOfPhase: correlation !== null && correlation < 0,
+      tip: tip
+    };
+  }
+
+  // Loudness/headroom, pooled over every channel's samples rather
+  // than a mono mixdown: summing channels first would let
+  // out-of-phase L/R cancel and understate both numbers, while
+  // pooling reports the levels as stored. RMS here is a plain average
+  // level in dBFS, not LUFS -- streaming loudness applies K-weighting
+  // and gating that this readout deliberately does not, hence the
+  // "Average level (RMS)" label and disclaimer in the panel.
+  function analyseLoudness(channels) {
+    const silent = {
+      silent: true, peakDb: null, rmsDb: null, crestDb: null, headroomDb: null,
+      tip: 'This track is silent or empty, so there are no levels to show.'
+    };
+    if (!channels || !channels.length) return silent;
+    let peak = 0;
+    let sumSq = 0;
+    let samples = 0;
+    channels.forEach(function(data) {
+      for (let i = 0; i < data.length; i++) {
+        const value = Math.abs(data[i]);
+        if (value > peak) peak = value;
+        sumSq += data[i] * data[i];
+        samples++;
+      }
+    });
+    if (!samples || !(peak > 0)) return silent;
+    const rms = Math.sqrt(sumSq / samples);
+    const peakDb = 20 * Math.log10(peak);
+    const rmsDb = 20 * Math.log10(rms);
+    const crestDb = peakDb - rmsDb;
+    const headroomDb = -peakDb;
+    // WHY these tip thresholds: under 1 dB of headroom the peaks sit
+    // essentially at the ceiling, where clipping/distortion risk
+    // lives. A crest under 6 dB means peaks barely rise above the
+    // average (heavily compressed, consistently loud); over 14 dB
+    // the quiet-to-loud swing is large (dynamic). Between them the
+    // track is neither squashed nor unusually wide-ranging.
+    let tip;
+    if (headroomDb < 1) {
+      tip = `Peaks sit almost at 0 dB, with only ${headroomDb.toFixed(1)} dB of headroom, so loud parts may clip.`;
+    } else if (crestDb < 6) {
+      tip = `The gap between peaks and average is small (crest ${crestDb.toFixed(1)} dB), which suggests heavily compressed, consistently loud audio.`;
+    } else if (crestDb > 14) {
+      tip = `The gap between peaks and average is large (crest ${crestDb.toFixed(1)} dB), so quiet and loud parts differ a lot and the track feels dynamic.`;
+    } else {
+      tip = `There is ${headroomDb.toFixed(1)} dB of headroom above the peaks, with dynamics between compressed and wide open.`;
+    }
+    return {
+      silent: false, peak: peak, rms: rms,
+      peakDb: peakDb, rmsDb: rmsDb, crestDb: crestDb, headroomDb: headroomDb,
+      tip: tip
+    };
+  }
+
   // Reduce a decoded buffer to one palette index (0..255) per
   // (column, band) cell for the whole track. Columns are time: column
   // i starts at i*hop samples, and hop grows with track length so a
@@ -287,15 +602,8 @@
     const length = buffer.length;
     // Mono mixdown: the spectrogram shows one timeline, and summing
     // channels keeps a hard-panned part visible in its time slot.
-    const mono = new Float32Array(length);
-    for (let ch = 0; ch < buffer.numberOfChannels; ch++) {
-      const data = buffer.getChannelData(ch);
-      for (let i = 0; i < length; i++) mono[i] += data[i] / buffer.numberOfChannels;
-    }
-    const hop = Math.max(
-      SPECTROGRAM_MIN_HOP,
-      Math.ceil(length / SPECTROGRAM_MAX_COLUMNS)
-    );
+    const mono = monoMixdown(channelsFromBuffer(buffer));
+    const hop = spectrumHop(length);
     const columnCount = Math.ceil(length / hop);
     const bandLow = new Int32Array(SPECTROGRAM_BANDS);
     const bandHigh = new Int32Array(SPECTROGRAM_BANDS);
@@ -370,7 +678,20 @@
   // never stall it.
   function loadDecodedAudio(streamUrl, retainBuffer) {
     const cached = decodedCache.get(streamUrl);
-    if (cached) return cached;
+    if (cached) {
+      if (retainBuffer === false) return cached;
+      // A buffer-retaining caller (detail spectrogram/analysis,
+      // #76) must not be served a bufferless entry cached by a
+      // feed/profile root for the same track before a PJAX swap to
+      // the detail page: that entry decoded fine, it just discarded
+      // the buffer. Re-decode once, retaining, instead of reporting
+      // the track unavailable. Rejections propagate as before.
+      return cached.then(function(decoded) {
+        if (decoded.buffer) return decoded;
+        decodedCache.delete(streamUrl);
+        return loadDecodedAudio(streamUrl, true);
+      });
+    }
     const promise = (async function() {
       const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       if (!OfflineCtor || !window.fetch) {
@@ -687,6 +1008,24 @@
         `[data-player-spectrogram-toggle][aria-controls="${spectrogram.id}"]`
       );
     }
+    // Analysis panels (#76): siblings of the spectrogram in the
+    // below-player section, found by the same slug/id pairing (they
+    // live outside this root). Feed/profile roots have none, so
+    // analysisPanels stays empty there and nothing binds.
+    const ANALYSIS_LABELS = { eq: 'EQ analysis', stereo: 'Stereo width', loudness: 'Loudness and headroom' };
+    const analysisPanels = {};
+    ['eq', 'stereo', 'loudness'].forEach(function(kind) {
+      const panel = slug ? document.getElementById(`analysis-${kind}-${slug}`) : null;
+      if (!panel) return;
+      const toggle = document.querySelector(
+        `[data-player-analysis-toggle="${kind}"][aria-controls="${panel.id}"]`
+      );
+      const body = panel.querySelector('[data-analysis-body]');
+      if (toggle && body) {
+        analysisPanels[kind] = { toggle: toggle, panel: panel, body: body, enabled: false, rendered: false };
+      }
+    });
+    const hasAnalysisPanels = Object.keys(analysisPanels).length > 0;
     const streamUrl = root.dataset.audioStreamUrl || '';
     const title = root.dataset.trackTitle || 'track';
     const artist = root.dataset.trackArtist || '';
@@ -782,7 +1121,10 @@
       waveform.hidden = false;
       waveform.classList.add('is-loading');
       waveform.setAttribute('aria-busy', 'true');
-      loadDecodedAudio(streamUrl, !!(spectrogram && spectrogramCanvas)).then(function(decoded) {
+      // Detail-page analysis panels (#76) retain the buffer for
+      // the same reason the spectrogram does, so the first decode
+      // here is never cached without one.
+      loadDecodedAudio(streamUrl, !!(spectrogram && spectrogramCanvas) || hasAnalysisPanels).then(function(decoded) {
         if (!decoded.peaks.length) {
           hideWaveform();
           return;
@@ -958,6 +1300,171 @@
         announce(announcer, `Spectrogram is not available for ${title}`);
       }
     }
+
+    function analysisElement(tag, className, text) {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (text !== undefined) element.textContent = text;
+      return element;
+    }
+
+    function renderAnalysisMessage(entry, text) {
+      entry.body.textContent = '';
+      entry.body.appendChild(analysisElement('p', 'audio-analysis__note', text));
+    }
+
+    // EQ bars are plain HTML rows (band name, % of total energy, bar
+    // width), not canvas: the numbers are readable by eye and by
+    // assistive tech, with the bar itself aria-hidden decoration.
+    function renderEqAnalysis(result) {
+      const entry = analysisPanels.eq;
+      if (!entry) return;
+      if (result.silent) {
+        renderAnalysisMessage(entry, result.tip);
+        return;
+      }
+      entry.body.textContent = '';
+      const list = analysisElement('ul', 'audio-analysis__list');
+      result.bands.forEach(function(band) {
+        const row = analysisElement('li', 'audio-analysis__row');
+        row.appendChild(analysisElement('span', 'audio-analysis__band-label', `${band.name} (${band.low}-${band.high} Hz)`));
+        const bar = analysisElement('span', 'audio-analysis__bar');
+        bar.setAttribute('aria-hidden', 'true');
+        const fill = analysisElement('span', 'audio-analysis__bar-fill');
+        fill.style.width = `${Math.min(Math.max(band.percent, 0), 100)}%`;
+        bar.appendChild(fill);
+        row.appendChild(bar);
+        row.appendChild(analysisElement('span', 'audio-analysis__band-value', `${band.percent.toFixed(1)}%`));
+        list.appendChild(row);
+      });
+      entry.body.appendChild(list);
+      entry.body.appendChild(analysisElement('p', 'audio-analysis__tip', result.tip));
+    }
+
+    function renderStereoAnalysis(result) {
+      const entry = analysisPanels.stereo;
+      if (!entry) return;
+      if (result.silent) {
+        renderAnalysisMessage(entry, result.tip);
+        return;
+      }
+      entry.body.textContent = '';
+      entry.body.appendChild(analysisElement('p', 'audio-analysis__description', `Width: ${result.description}`));
+      if (result.mono) {
+        entry.body.appendChild(analysisElement('p', 'audio-analysis__note', 'Channels: mono (single channel)'));
+      } else {
+        if (result.correlation !== null) {
+          entry.body.appendChild(analysisElement('p', 'audio-analysis__note', `Left/right correlation: ${result.correlation.toFixed(2)}`));
+        }
+        if (result.leftPercent !== null) {
+          entry.body.appendChild(analysisElement('p', 'audio-analysis__note', `Left ${result.leftPercent.toFixed(1)}%, right ${result.rightPercent.toFixed(1)}%`));
+          const balance = analysisElement('div', 'audio-analysis__balance');
+          balance.setAttribute('aria-hidden', 'true');
+          const leftPart = analysisElement('span', 'audio-analysis__balance-left');
+          leftPart.style.width = `${Math.min(Math.max(result.leftPercent, 0), 100)}%`;
+          const rightPart = analysisElement('span', 'audio-analysis__balance-right');
+          rightPart.style.width = `${Math.min(Math.max(result.rightPercent, 0), 100)}%`;
+          balance.appendChild(leftPart);
+          balance.appendChild(rightPart);
+          entry.body.appendChild(balance);
+        }
+      }
+      entry.body.appendChild(analysisElement(
+        'p', result.outOfPhase ? 'audio-analysis__tip is-warning' : 'audio-analysis__tip', result.tip
+      ));
+    }
+
+    function renderLoudnessAnalysis(result) {
+      const entry = analysisPanels.loudness;
+      if (!entry) return;
+      if (result.silent) {
+        renderAnalysisMessage(entry, result.tip);
+        return;
+      }
+      entry.body.textContent = '';
+      const metrics = analysisElement('dl', 'audio-analysis__metrics');
+      [
+        ['Peak level', result.peakDb],
+        ['Average level (RMS)', result.rmsDb],
+        ['Crest (peak minus average)', result.crestDb],
+        ['Headroom', result.headroomDb]
+      ].forEach(function(row) {
+        metrics.appendChild(analysisElement('dt', null, row[0]));
+        metrics.appendChild(analysisElement('dd', 'audio-analysis__metric-value', `${row[1].toFixed(1)} dB`));
+      });
+      entry.body.appendChild(metrics);
+      // The not-LUFS disclaimer is static markup in the panel (see
+      // track_detail.html), so it survives this render untouched.
+      entry.body.appendChild(analysisElement('p', 'audio-analysis__tip', result.tip));
+    }
+
+    function setAnalysisToggle(entry, on) {
+      entry.toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+
+    function hideAnalysis(kind) {
+      const entry = analysisPanels[kind];
+      if (!entry) return;
+      entry.enabled = false;
+      entry.panel.hidden = true;
+      setAnalysisToggle(entry, false);
+    }
+
+    async function enableAnalysis(kind) {
+      const entry = analysisPanels[kind];
+      if (!entry) return;
+      const label = ANALYSIS_LABELS[kind];
+      entry.enabled = true;
+      setAnalysisToggle(entry, true);
+      entry.panel.hidden = false;
+      if (entry.rendered) return;
+      const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!streamUrl || !window.fetch || !OfflineCtor) {
+        hideAnalysis(kind);
+        announce(announcer, `${label} is not available for ${title} in this browser`);
+        return;
+      }
+      renderAnalysisMessage(entry, `Loading ${label.toLowerCase()}...`);
+      try {
+        ensureWaveform();
+        const decoded = await loadDecodedAudio(streamUrl, true);
+        if (!entry.enabled) return; // toggled off while decoding
+        if (!decoded.buffer) {
+          hideAnalysis(kind);
+          announce(announcer, `${label} is not available for ${title}`);
+          return;
+        }
+        const channels = channelsFromBuffer(decoded.buffer);
+        if (kind === 'eq') {
+          renderEqAnalysis(analyseEQ(channels, decoded.buffer.sampleRate));
+        } else if (kind === 'stereo') {
+          renderStereoAnalysis(analyseStereo(channels));
+        } else {
+          renderLoudnessAnalysis(analyseLoudness(channels));
+        }
+        entry.rendered = true;
+        announce(announcer, `${label} on for ${title}`);
+      } catch {
+        // Decode/analysis failure hides this panel only (see the
+        // header): playback never depended on this path.
+        if (!entry.enabled) return;
+        hideAnalysis(kind);
+        announce(announcer, `${label} is not available for ${title}`);
+      }
+    }
+
+    ['eq', 'stereo', 'loudness'].forEach(function(kind) {
+      const entry = analysisPanels[kind];
+      if (!entry) return;
+      entry.toggle.addEventListener('click', function() {
+        if (entry.enabled) {
+          hideAnalysis(kind);
+          announce(announcer, `${ANALYSIS_LABELS[kind]} off for ${title}`);
+        } else {
+          enableAnalysis(kind);
+        }
+      });
+    });
 
     function syncToggle() {
       const playing = isCurrentSlug(slug) && audio && !audio.paused && !audio.ended;
@@ -1351,14 +1858,28 @@
   // playback through, and that graph is gone (#74 -- see the header).
   // There is no live graph for a future caller to reuse, and keeping
   // a stub that always returned null would only invite routing the
-  // element again. Future analysis (#76) should build on the decoded
+  // element again. The analysis tools (#76) build on the decoded
   // buffer in loadDecodedAudio() instead, which by construction
-  // cannot disturb playback. No in-repo caller used the hook.
+  // cannot disturb playback, and their pure helpers are exposed
+  // below as ModmixxPlayerAnalysis so synthetic signals can be fed
+  // through them outside the browser. No in-repo caller used the
+  // old hook.
   window.ModmixxPlayer = {
     bindPlayers: bindPlayers,
     init: function(container) { rebindPage(container || document); },
     getActiveAudio: function() { return (currentTrack && audio && !audio.paused) ? audio : null; },
     getCurrentTrack: function() { return currentTrack; }
+  };
+
+  // Pure analysis helpers (#76), exposed for reuse/tests outside
+  // the DOM: they take channel Float32Arrays (see analyseEQ etc.
+  // above), so a Node script with minimal DOM stubs can drive them
+  // with synthetic signals. The browser path feeds them via
+  // channelsFromBuffer(decoded.buffer).
+  window.ModmixxPlayerAnalysis = {
+    analyseEQ: analyseEQ,
+    analyseStereo: analyseStereo,
+    analyseLoudness: analyseLoudness
   };
 
   bindPinnedControls();
