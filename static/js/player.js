@@ -23,7 +23,8 @@
   media at all: it fetches the same-origin stream endpoint
   (data-audio-stream-url, served by Django from storage), decodes those
   bytes with an OfflineAudioContext, reduces them to ~120 peaks, and
-  on the detail page (the only spectrogram surface, #75) the
+  on the detail page (the only spectrogram surface, #75; rendered in
+  the audio-analysis section below the player, #94) the
   decoded-cache below also retains the AudioBuffer per stream URL so
   the spectrogram can reuse the same decode. Playback and decoding
   never share a path, so a decode failure cannot mute or stall a track.
@@ -394,9 +395,24 @@
     const toggleLabel = root.querySelector('[data-player-toggle-label]');
     const waveform = root.querySelector('[data-player-waveform]');
     const waveformCanvas = waveform ? waveform.querySelector('[data-player-waveform-canvas]') : null;
-    const spectrogram = root.querySelector('[data-player-spectrogram]');
+    // The spectrogram now lives in the audio-analysis section below
+    // the player (#94), outside this root, so fall back to the
+    // id/aria-controls pairing the markup already declares
+    // (spectrogram-<slug>, named by the toggle) to find this track's
+    // graph and toggle. The in-root queries still run first, so a
+    // player whose markup keeps them inside keeps working; feed and
+    // profile players have neither and simply get nulls (#75).
+    let spectrogram = root.querySelector('[data-player-spectrogram]');
+    if (!spectrogram && root.dataset.trackSlug) {
+      spectrogram = document.getElementById(`spectrogram-${root.dataset.trackSlug}`);
+    }
     const spectrogramCanvas = spectrogram ? spectrogram.querySelector('[data-player-spectrogram-canvas]') : null;
-    const spectrogramToggle = root.querySelector('[data-player-spectrogram-toggle]');
+    let spectrogramToggle = root.querySelector('[data-player-spectrogram-toggle]');
+    if (!spectrogramToggle && spectrogram) {
+      spectrogramToggle = document.querySelector(
+        `[data-player-spectrogram-toggle][aria-controls="${spectrogram.id}"]`
+      );
+    }
     const streamUrl = root.dataset.audioStreamUrl || '';
     const title = root.dataset.trackTitle || 'track';
     let seeking = false;
