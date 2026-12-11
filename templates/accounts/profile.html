@@ -132,6 +132,38 @@
                                     </h5>
                                     <p class="text-muted small mb-2">{{ track.created_at|timesince }} ago</p>
                                     {% if track.description %}<p class="card-text small">{{ track.description|truncatewords:15 }}</p>{% endif %}
+                                    <!-- Like toggle and comments link, as on
+                                         the feed. The like is a plain POST
+                                         form, so it works without JS;
+                                         profile.js intercepts it when JS
+                                         is on. -->
+                                    <div class="mt-2 d-flex gap-3 align-items-center">
+                                        <form method="post"
+                                              action="{% url 'track_like' track.slug %}"
+                                              class="like-form d-inline"
+                                              data-like-form>
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="like-btn btn btn-link text-decoration-none p-0 {% if track.liked_by_me %}liked text-danger{% else %}text-muted{% endif %}"
+                                                    data-like-toggle
+                                                    aria-pressed="{{ track.liked_by_me|yesno:'true,false' }}"
+                                                    aria-label="{% if track.liked_by_me %}Unlike{% else %}Like{% endif %} {{ track.title }}"
+                                                    data-like-label="Like {{ track.title }}"
+                                                    data-unlike-label="Unlike {{ track.title }}">
+                                                <i class="fa fa-heart"
+                                                   data-like-icon
+                                                   aria-hidden="true"></i>
+                                                <span data-like-count>{{ track.like_count }}</span>
+                                                <span class="visually-hidden" data-like-text>{% if track.liked_by_me %}Liked{% else %}Like{% endif %}</span>
+                                            </button>
+                                        </form>
+                                        <a href="{% url 'track_detail' track.slug %}#comments"
+                                           class="btn btn-link text-decoration-none p-0 text-muted"
+                                           aria-label="Comment on {{ track.title }}">
+                                            <i class="fa fa-comment" aria-hidden="true"></i>
+                                            <span class="visually-hidden">Comments for {{ track.title }}</span>
+                                        </a>
+                                    </div>
                                 </div>
                                 <!-- Action Buttons (Only for Owner) -->
                                 <div class="col-md-3 text-end">

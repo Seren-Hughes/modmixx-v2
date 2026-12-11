@@ -4,11 +4,12 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
+from django.db.models import BooleanField, Count, Exists, OuterRef, Value
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from tracks.models import Track
+from tracks.models import Like, Track
 
 from .forms import CustomUserCreationForm, ProfileForm
 from .models import Follow, Profile
@@ -175,8 +176,24 @@ def login_redirect(request):
 def profile(request, username):
     """Display public profile view for any user."""
     profile = get_object_or_404(Profile, username=username)
-    tracks_qs = Track.objects.filter(user=profile.user).order_by(
-        "-created_at"
+    # Same annotation as the feed (_approved_feed_qs): Exists, not a
+    # join plus a per-track query, so the like buttons on this page
+    # stay at a constant query count. Anonymous viewers always get
+    # False there, and the owner is no exception: track_like does not
+    # stop anyone liking their own track, so neither does this.
+    if request.user.is_authenticated:
+        liked_by_me = Exists(
+            Like.objects.filter(track_id=OuterRef("pk"), user=request.user)
+        )
+    else:
+        liked_by_me = Value(False, output_field=BooleanField())
+    tracks_qs = (
+        Track.objects.filter(user=profile.user)
+        .annotate(
+            like_count=Count("likes", distinct=True),
+            liked_by_me=liked_by_me,
+        )
+        .order_by("-created_at")
     )
 
     # Same page size as the feed, so a profile with many tracks does
