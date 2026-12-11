@@ -1198,13 +1198,17 @@
       if (toggle && body) {
         analysisPanels[kind] = { toggle: toggle, panel: panel, body: body, enabled: false, rendered: false };
         if (kind === 'eq') {
-          // Spectrum graph (#108): static canvas/wrapper/readout in
-          // the panel, outside [data-analysis-body] so rendering the
-          // band list into the body never clears the graph.
+          // Spectrum graph (#108) with hover tooltip (#115): static
+          // canvas/wrapper/tooltip in the panel, outside
+          // [data-analysis-body] so rendering the tip text into the
+          // body never clears the graph. The readout hook is the
+          // visually-hidden aria-live mirror of the tooltip text.
           analysisPanels[kind].spectrumWrap = panel.querySelector('[data-analysis-spectrum]');
           analysisPanels[kind].spectrumCanvas = panel.querySelector('[data-analysis-spectrum-canvas]');
+          analysisPanels[kind].spectrumTooltip = panel.querySelector('[data-spectrum-tooltip]');
           analysisPanels[kind].spectrumReadout = panel.querySelector('[data-spectrum-readout]');
           analysisPanels[kind].spectrumBars = null;
+          analysisPanels[kind].spectrumBands = null;
           analysisPanels[kind].spectrumSelected = -1;
           analysisPanels[kind].spectrumMaxFreq = SPECTROGRAM_MAX_FREQ;
           analysisPanels[kind].spectrumLabelColor = '#24343c';
@@ -1521,22 +1525,27 @@
       entry.body.appendChild(analysisElement('p', 'audio-analysis__note', text));
     }
 
-    // --- Spectrum analyser graph (#108) -------------------------------
-    // Canvas bars for the long-term average spectrum, on the muted
-    // spectrogram ramp (plum -> raspberry -> coral -> sand) so it
-    // reads as the same family as the spectrogram, not a rainbow EQ.
+    // --- Spectrum analyser graph (#108) with hover tooltip (#115) --
+    // Canvas bars for the long-term average spectrum, on the shared
+    // muted brand ramp (#117) so it reads as the same family as the
+    // spectrogram, not a rainbow EQ.
     // WHY dB bar heights: averaged bin power spans decades between
     // the lowest and highest bands, so linear heights would leave
     // everything above the bass as slivers. Heights are therefore
     // 10*log10(energy/loudest-bar-energy) over a -60dB floor --
     // relative shape normalised to the loudest bar at full height,
-    // not an absolute SPL reading. The hover readout (and the band
-    // list below) still reports each bar's linear share of energy,
-    // so the % figures are not the dB heights.
+    // not an absolute SPL reading. The tooltip still reports each
+    // bar's linear share of energy (and its parent seven-band
+    // total), so the % figures are not the dB heights.
+    // WHY the band details live in the tooltip (#115): the old
+    // seven-band list under the graph duplicated the graph in text
+    // and pushed the tip down the panel; folding each bar's range,
+    // share and parent-band total into its tooltip puts the figure
+    // next to the bar it describes, and the visually-hidden live
+    // readout carries the same text to screen readers.
     const SPECTRUM_AXIS_BOTTOM = 22;
     const SPECTRUM_AXIS_TOP = 8;
     const SPECTRUM_AXIS_SIDE = 6;
-    const SPECTRUM_HINT = 'Hover a band for details';
 
     function fitAnalysisCanvas(canvas) {
       const width = canvas.clientWidth;
@@ -1560,8 +1569,60 @@
       return `${Math.round(hz)} Hz`;
     }
 
-    function spectrumReadoutText(bar) {
-      return `${bar.label} ${formatSpectrumFreq(bar.fromHz)} - ${formatSpectrumFreq(bar.toHz)} - ${bar.percent.toFixed(1)}% of energy`;
+    function spectrumTooltipText(entry, bar) {
+      const range = `${formatSpectrumFreq(bar.fromHz)} - ${formatSpectrumFreq(bar.toHz)}`;
+      const shareLine = `${bar.percent.toFixed(1)}% of energy`;
+      let bandLine = `${bar.label}`;
+      const bands = entry ? entry.spectrumBands : null;
+      if (bands) {
+        for (let i = 0; i < bands.length; i++) {
+          if (bands[i].name === bar.label) {
+            bandLine = `${bar.label} total ${bands[i].percent.toFixed(1)}%`;
+            break;
+          }
+        }
+      }
+      return `${range}\n${shareLine}\n${bandLine}`;
+    }
+
+    function positionSpectrumTooltip(entry, index) {
+      const tooltip = entry.spectrumTooltip;
+      const wrap = entry.spectrumWrap;
+      const canvas = entry.spectrumCanvas;
+      if (!tooltip || !wrap || !canvas || !entry.spectrumBars || index < 0) return;
+      const wrapWidth = wrap.clientWidth;
+      const wrapHeight = wrap.clientHeight;
+      const tooltipWidth = tooltip.offsetWidth;
+      const tooltipHeight = tooltip.offsetHeight;
+      if (!wrapWidth || !tooltipWidth) return;
+      const plot = spectrumPlotGeometry(entry, canvas.clientWidth, canvas.clientHeight);
+      const slot = plot.width / entry.spectrumBars.length;
+      const centreX = plot.left + (index + 0.5) * slot;
+      // Clamp inside the wrapper horizontally so a bar at either
+      // edge cannot push its tooltip outside the rounded box.
+      let left = centreX - tooltipWidth / 2;
+      left = Math.min(Math.max(left, 4), Math.max(4, wrapWidth - tooltipWidth - 4));
+      // Sit above the bar where there is room; the centre of a tall
+      // bar is near the top, so clamp to the wrapper instead.
+      let top = plot.top + 4;
+      // Bar fraction mirrors drawSpectrum's dB height so the tooltip
+      // tracks the bar it describes without a second measurement.
+      let maxEnergy = 0;
+      entry.spectrumBars.forEach(function(bar) {
+        if (bar.energy > maxEnergy) maxEnergy = bar.energy;
+      });
+      const bar = entry.spectrumBars[index];
+      if (maxEnergy > 0 && bar && bar.energy > 0) {
+        let db = 10 * Math.log10(bar.energy / maxEnergy);
+        if (db < -60) db = -60;
+        const barTop = plot.bottom - ((db + 60) / 60) * plot.height;
+        top = Math.max(4, barTop - tooltipHeight - 6);
+      }
+      if (wrapHeight && tooltipHeight) {
+        top = Math.min(top, Math.max(4, wrapHeight - tooltipHeight - 4));
+      }
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
     }
 
     function spectrumPlotGeometry(entry, width, height) {
@@ -1613,8 +1674,12 @@
         // Palette floor at index 70 keeps even the quietest audible
         // bar in the mauve range instead of blending into the plum
         // background; only the loudest bar reaches the sand end.
+        // The selected bar keeps full saturation while the rest dim
+        // (#115), so the tooltip's bar stays identifiable at a glance.
+        ctx.globalAlpha = entry.spectrumSelected >= 0 && index !== entry.spectrumSelected ? 0.35 : 1;
         ctx.fillStyle = palette[Math.min(255, Math.round(70 + fraction * 185))];
         ctx.fillRect(x, y, barWidth, barHeight);
+        ctx.globalAlpha = 1;
         if (index === entry.spectrumSelected) {
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 2;
@@ -1645,9 +1710,22 @@
 
     function setSpectrumSelection(entry, index) {
       entry.spectrumSelected = index;
+      const bar = index >= 0 && entry.spectrumBars ? entry.spectrumBars[index] : null;
+      const text = bar ? spectrumTooltipText(entry, bar) : '';
       if (entry.spectrumReadout) {
-        const bar = index >= 0 && entry.spectrumBars ? entry.spectrumBars[index] : null;
-        entry.spectrumReadout.textContent = bar ? spectrumReadoutText(bar) : SPECTRUM_HINT;
+        // Visually-hidden live mirror (#115): screen readers get the
+        // tooltip's figures without a permanent readout line.
+        entry.spectrumReadout.textContent = text.split('\n').join('. ');
+      }
+      if (entry.spectrumTooltip) {
+        if (bar) {
+          entry.spectrumTooltip.textContent = text;
+          entry.spectrumTooltip.hidden = false;
+          positionSpectrumTooltip(entry, index);
+        } else {
+          entry.spectrumTooltip.hidden = true;
+          entry.spectrumTooltip.textContent = '';
+        }
       }
       drawSpectrum(entry);
     }
@@ -1672,8 +1750,16 @@
       }
       entry.spectrumCanvas.addEventListener('pointermove', selectAt);
       // Pointerdown covers touch taps (pointermove alone may be
-      // swallowed once the browser takes over the gesture to scroll).
-      entry.spectrumCanvas.addEventListener('pointerdown', selectAt);
+      // swallowed once the browser takes over the gesture to scroll);
+      // a second touch tap on the same bar dismisses its tooltip.
+      entry.spectrumCanvas.addEventListener('pointerdown', function(event) {
+        const index = spectrumBarAt(entry, event.clientX, event.clientY);
+        if (event.pointerType && event.pointerType !== 'mouse' && index >= 0 && index === entry.spectrumSelected) {
+          setSpectrumSelection(entry, -1);
+          return;
+        }
+        selectAt(event);
+      });
       entry.spectrumCanvas.addEventListener('pointerleave', function() {
         if (entry.spectrumSelected !== -1) setSpectrumSelection(entry, -1);
       });
@@ -1693,47 +1779,48 @@
         if (!entry.spectrumResizeObserver && 'ResizeObserver' in window) {
           entry.spectrumResizeObserver = new window.ResizeObserver(function() {
             drawSpectrum(entry);
+            if (entry.spectrumSelected >= 0) positionSpectrumTooltip(entry, entry.spectrumSelected);
           });
           entry.spectrumResizeObserver.observe(entry.spectrumWrap);
         }
       }
     }
 
-    // The seven-band list is plain HTML rows (band name, % of total
-    // energy) under the graph: that text -- not the canvas -- is the
-    // screen-reader path, so it stays visible as a compact list and
-    // the graph is an enhancement on top of the same figures.
+    // The seven-band figures no longer render as a list under the
+    // graph (#115): each bar's tooltip carries its parent band's
+    // combined share, and the visually-hidden live readout mirrors
+    // the same text for screen readers. Only the one-line tip stays
+    // in the body as the always-readable summary.
     function renderEqAnalysis(result, spectrumBars) {
       const entry = analysisPanels.eq;
       if (!entry) return;
       if (result.silent) {
         if (entry.spectrumWrap) entry.spectrumWrap.hidden = true;
         if (entry.spectrumReadout) entry.spectrumReadout.hidden = true;
+        if (entry.spectrumTooltip) entry.spectrumTooltip.hidden = true;
         entry.spectrumBars = null;
+        entry.spectrumBands = null;
+        entry.spectrumSelected = -1;
         renderAnalysisMessage(entry, result.tip);
         return;
       }
       if (entry.spectrumWrap) entry.spectrumWrap.hidden = false;
-      if (entry.spectrumReadout) entry.spectrumReadout.hidden = false;
+      if (entry.spectrumReadout) {
+        entry.spectrumReadout.hidden = false;
+        entry.spectrumReadout.textContent = '';
+      }
+      if (entry.spectrumTooltip) entry.spectrumTooltip.hidden = true;
       entry.spectrumBars = spectrumBars && spectrumBars.length ? spectrumBars : null;
+      entry.spectrumBands = result.bands && result.bands.length ? result.bands : null;
       entry.spectrumSelected = -1;
       if (entry.spectrumBars) {
         entry.spectrumMaxFreq = entry.spectrumBars[entry.spectrumBars.length - 1].toHz || SPECTROGRAM_MAX_FREQ;
       }
-      if (entry.spectrumReadout) entry.spectrumReadout.textContent = SPECTRUM_HINT;
       if (entry.spectrumWrap) {
         const styles = window.getComputedStyle(entry.spectrumWrap);
         entry.spectrumLabelColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
       }
       entry.body.textContent = '';
-      const list = analysisElement('ul', 'audio-analysis__list');
-      result.bands.forEach(function(band) {
-        const row = analysisElement('li', 'audio-analysis__row');
-        row.appendChild(analysisElement('span', 'audio-analysis__band-label', `${band.name} (${band.low}-${band.high} Hz)`));
-        row.appendChild(analysisElement('span', 'audio-analysis__band-value', `${band.percent.toFixed(1)}%`));
-        list.appendChild(row);
-      });
-      entry.body.appendChild(list);
       entry.body.appendChild(analysisElement('p', 'audio-analysis__tip', result.tip));
       if (entry.spectrumBars) {
         bindSpectrumInteraction(entry);
