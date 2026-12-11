@@ -38,4 +38,7 @@ def get_toxicity_score(text):
         ),
         input=text,
     )
-    return max(result.results[0].category_scores.values())
+    # The SDK returns a pydantic model, not a dict; dict mocks hid
+    # the missing model_dump() and every real call raised.
+    scores = result.results[0].category_scores.model_dump(by_alias=True)
+    return max(scores.values())

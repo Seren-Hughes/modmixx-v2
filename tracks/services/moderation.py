@@ -99,7 +99,12 @@ def scan_image_bytes(image_bytes: bytes):
             ),
             input=[{"type": "image_url", "image_url": {"url": data_uri}}],
         )
-        scores = result.results[0].category_scores
+        # The SDK returns a pydantic model, not a dict; model_dump
+        # with aliases keeps the "illicit/violent" style names the
+        # threshold tiers below are keyed on.
+        scores = result.results[0].category_scores.model_dump(
+            by_alias=True
+        )
         labels = [
             {"Name": category, "Confidence": score * 100}
             for category, score in scores.items()
