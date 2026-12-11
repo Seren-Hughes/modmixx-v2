@@ -620,6 +620,36 @@
     };
   }
 
+  // Vectorscope snapshot points (#109) for the stereo visualiser:
+  // sampled (L, R) pairs rotated into mid/side coordinates,
+  // x = L - R (side: horizontal, 0 in the centre for mono) and
+  // y = L + R (mid: vertical, up is louder mono). WHY rotate: a raw
+  // L/R scatter hides width, while this rotation puts mono on the
+  // vertical centre line and width as horizontal spread -- the
+  // picture Ozone's stereo imager shows, so a learner can read
+  // "centred" versus "wide" off the shape. Striding to at most
+  // maxPoints samples keeps a long track's plot a density snapshot
+  // rather than millions of overdrawn dots. A single channel is
+  // duplicated (x = 0 everywhere); opposite polarity (R = -L) gives
+  // y = 0 with the widest x, the horizontal extreme.
+  const STEREO_SNAPSHOT_DEFAULT_POINTS = 30000;
+
+  function stereoSnapshotPoints(source, maxPoints) {
+    const channels = channelsFromSource(source);
+    if (!channels.length) return [];
+    const left = channels[0];
+    const right = channels.length > 1 ? channels[1] : left;
+    const length = Math.min(left.length, right.length);
+    if (!length) return [];
+    const target = maxPoints > 0 ? Math.floor(maxPoints) : STEREO_SNAPSHOT_DEFAULT_POINTS;
+    const step = Math.max(1, Math.ceil(length / target));
+    const points = [];
+    for (let i = 0; i < length; i += step) {
+      points.push({ x: left[i] - right[i], y: left[i] + right[i] });
+    }
+    return points;
+  }
+
   // Loudness/headroom, pooled over every channel's samples rather
   // than a mono mixdown: summing channels first would let
   // out-of-phase L/R cancel and understate both numbers, while
@@ -670,6 +700,36 @@
       silent: false, peak: peak, rms: rms,
       peakDb: peakDb, rmsDb: rmsDb, crestDb: crestDb, headroomDb: headroomDb,
       tip: tip
+    };
+  }
+
+  // Horizontal loudness meter fractions (#109): where the RMS fill,
+  // the peak marker and the headroom segment sit on a -48dB..0dB
+  // scale. WHY a straight dB scale with a -48 floor: the ticks the
+  // meter draws (0, -6, -12, -24, -48) are the markings a learner
+  // reads meters by, and a linear-in-dB position puts exactly those
+  // ticks at 100%, 87.5%, 75%, 50% and 0% of the track, so the tick
+  // labels and the bar widths can never disagree. Values below the
+  // floor (or missing, for silence) clamp to the left edge; values
+  // above 0 clamp to the right, so a slightly-over-0 peak still
+  // draws a full meter instead of overflowing it.
+  const LOUDNESS_METER_FLOOR_DB = -48;
+
+  function loudnessMeterFractions(peakDb, rmsDb) {
+    function fraction(db) {
+      if (typeof db !== 'number' || !window.Number.isFinite(db)) return 0;
+      const value = (db - LOUDNESS_METER_FLOOR_DB) / -LOUDNESS_METER_FLOOR_DB;
+      return Math.min(1, Math.max(0, value));
+    }
+    const peakFraction = fraction(peakDb);
+    const rmsFraction = fraction(rmsDb);
+    return {
+      peak: peakFraction,
+      rms: rmsFraction,
+      headroom: 1 - peakFraction,
+      peakFraction: peakFraction,
+      rmsFraction: rmsFraction,
+      headroomFraction: 1 - peakFraction
     };
   }
 
@@ -1125,6 +1185,25 @@
           analysisPanels[kind].spectrumMaxFreq = SPECTROGRAM_MAX_FREQ;
           analysisPanels[kind].spectrumLabelColor = '#24343c';
           analysisPanels[kind].spectrumResizeObserver = null;
+        }
+        if (kind === 'stereo') {
+          // Vectorscope canvas (#109): static in the panel, outside
+          // the body the numeric readouts render into.
+          analysisPanels[kind].stereoWrap = panel.querySelector('[data-analysis-stereo]');
+          analysisPanels[kind].stereoCanvas = panel.querySelector('[data-analysis-stereo-canvas]');
+          analysisPanels[kind].stereoPoints = null;
+          analysisPanels[kind].stereoResizeObserver = null;
+        }
+        if (kind === 'loudness') {
+          // Meter skeleton (#109): static track/scale/labels in the
+          // panel; the renderer only fills widths and values in.
+          analysisPanels[kind].meterWrap = panel.querySelector('[data-loudness-meter]');
+          analysisPanels[kind].meterTrack = panel.querySelector('[data-loudness-meter-track]');
+          analysisPanels[kind].meterFill = panel.querySelector('[data-loudness-meter-fill]');
+          analysisPanels[kind].meterPeak = panel.querySelector('[data-loudness-meter-peak]');
+          analysisPanels[kind].meterHeadroom = panel.querySelector('[data-loudness-meter-headroom]');
+          analysisPanels[kind].meterPeakLabel = panel.querySelector('[data-loudness-meter-peak-label]');
+          analysisPanels[kind].meterHeadroomLabel = panel.querySelector('[data-loudness-meter-headroom-label]');
         }
       }
     });
@@ -1638,13 +1717,78 @@
       }
     }
 
-    function renderStereoAnalysis(result) {
+    // Vectorscope snapshot (#109): the sampled points from
+    // stereoSnapshotPoints() plotted as x=(L-R), y=(L+R) -- centre
+    // is silence, the vertical line is mono, horizontal spread is
+    // width, and the diagonals are one channel falling silent.
+    // Points are drawn at low alpha in muted raspberry so repeated
+    // samples build up density where the track spends its time,
+    // which is what makes the average image readable at a glance.
+    // Scaling is relative to the loudest sampled point (the plot
+    // fills the box for any track level); the correlation and
+    // balance figures under it carry the absolute description.
+    function drawStereo(entry) {
+      if (!entry || !entry.stereoCanvas || !entry.stereoPoints || !entry.stereoPoints.length) return;
+      const sized = fitAnalysisCanvas(entry.stereoCanvas);
+      if (!sized) return;
+      const ctx = sized.ctx;
+      const width = sized.width;
+      const height = sized.height;
+      const cx = width / 2;
+      const cy = height / 2;
+      ctx.fillStyle = SPECTROGRAM_BACKGROUND;
+      ctx.fillRect(0, 0, width, height);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(width, height);
+      ctx.moveTo(width, 0);
+      ctx.lineTo(0, height);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.moveTo(cx, 0);
+      ctx.lineTo(cx, height);
+      ctx.moveTo(0, cy);
+      ctx.lineTo(width, cy);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+      let maxAbs = 0;
+      entry.stereoPoints.forEach(function(point) {
+        const magnitude = Math.max(Math.abs(point.x), Math.abs(point.y));
+        if (magnitude > maxAbs) maxAbs = magnitude;
+      });
+      if (maxAbs > 0) {
+        const scale = (Math.min(width, height) / 2 - 16) / maxAbs;
+        ctx.fillStyle = 'rgba(166, 77, 84, 0.16)';
+        entry.stereoPoints.forEach(function(point) {
+          ctx.fillRect(cx + point.x * scale - 1, cy - point.y * scale - 1, 2, 2);
+        });
+      }
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillText('Mono', cx, 11);
+      ctx.textAlign = 'left';
+      ctx.fillText('L', 6, cy);
+      ctx.textAlign = 'right';
+      ctx.fillText('R', width - 6, cy);
+    }
+
+    function renderStereoAnalysis(result, channels) {
       const entry = analysisPanels.stereo;
       if (!entry) return;
       if (result.silent) {
+        if (entry.stereoWrap) entry.stereoWrap.hidden = true;
+        entry.stereoPoints = null;
         renderAnalysisMessage(entry, result.tip);
         return;
       }
+      if (entry.stereoWrap) entry.stereoWrap.hidden = false;
+      entry.stereoPoints = channels ? stereoSnapshotPoints(channels) : null;
       entry.body.textContent = '';
       entry.body.appendChild(analysisElement('p', 'audio-analysis__description', `Width: ${result.description}`));
       if (result.mono) {
@@ -1669,15 +1813,49 @@
       entry.body.appendChild(analysisElement(
         'p', result.outOfPhase ? 'audio-analysis__tip is-warning' : 'audio-analysis__tip', result.tip
       ));
+      if (entry.stereoPoints && entry.stereoPoints.length) {
+        drawStereo(entry);
+        if (entry.stereoWrap && !entry.stereoResizeObserver && 'ResizeObserver' in window) {
+          entry.stereoResizeObserver = new window.ResizeObserver(function() {
+            drawStereo(entry);
+          });
+          entry.stereoResizeObserver.observe(entry.stereoWrap);
+        }
+      }
     }
 
+    // Loudness meter (#109): fill the static meter skeleton from
+    // loudnessMeterFractions() -- RMS fill from the left, a peak
+    // marker line, and the muted headroom segment from the peak to
+    // 0dB -- and mirror the same figures onto the meter track's
+    // aria-valuenow/valuetext, so the meter element itself (not just
+    // the dl under it) announces the levels. The dl stays below as
+    // the full numeric list.
     function renderLoudnessAnalysis(result) {
       const entry = analysisPanels.loudness;
       if (!entry) return;
       if (result.silent) {
+        if (entry.meterWrap) entry.meterWrap.hidden = true;
         renderAnalysisMessage(entry, result.tip);
         return;
       }
+      if (entry.meterWrap) entry.meterWrap.hidden = false;
+      const fractions = loudnessMeterFractions(result.peakDb, result.rmsDb);
+      if (entry.meterFill) entry.meterFill.style.width = `${fractions.rmsFraction * 100}%`;
+      if (entry.meterPeak) entry.meterPeak.style.left = `${fractions.peakFraction * 100}%`;
+      if (entry.meterHeadroom) {
+        entry.meterHeadroom.style.left = `${fractions.peakFraction * 100}%`;
+        entry.meterHeadroom.style.width = `${fractions.headroomFraction * 100}%`;
+      }
+      if (entry.meterTrack) {
+        entry.meterTrack.setAttribute('aria-valuenow', result.rmsDb.toFixed(1));
+        entry.meterTrack.setAttribute(
+          'aria-valuetext',
+          `Average level ${result.rmsDb.toFixed(1)} dB, peak ${result.peakDb.toFixed(1)} dB, ${result.headroomDb.toFixed(1)} dB headroom`
+        );
+      }
+      if (entry.meterPeakLabel) entry.meterPeakLabel.textContent = `Peak ${result.peakDb.toFixed(1)} dB`;
+      if (entry.meterHeadroomLabel) entry.meterHeadroomLabel.textContent = `${result.headroomDb.toFixed(1)} dB headroom`;
       entry.body.textContent = '';
       const metrics = analysisElement('dl', 'audio-analysis__metrics');
       [
@@ -1738,7 +1916,7 @@
             analyseSpectrumBars(channels, decoded.buffer.sampleRate)
           );
         } else if (kind === 'stereo') {
-          renderStereoAnalysis(analyseStereo(channels));
+          renderStereoAnalysis(analyseStereo(channels), channels);
         } else {
           renderLoudnessAnalysis(analyseLoudness(channels));
         }
@@ -2180,7 +2358,9 @@
     analyseEQ: analyseEQ,
     analyseStereo: analyseStereo,
     analyseLoudness: analyseLoudness,
-    analyseSpectrumBars: analyseSpectrumBars
+    analyseSpectrumBars: analyseSpectrumBars,
+    stereoSnapshotPoints: stereoSnapshotPoints,
+    loudnessMeterFractions: loudnessMeterFractions
   };
 
   bindPinnedControls();
