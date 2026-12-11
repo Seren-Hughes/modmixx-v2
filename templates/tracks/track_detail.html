@@ -90,10 +90,10 @@
                                     data-player-waveform-canvas
                                     aria-hidden="true"></canvas>
                         </div>
-                        <!-- Spectrogram drawn by player.js from an
-                             AnalyserNode on the same-origin stream above
-                             (see the CORS note in player.js); hidden
-                             until its toggle is pressed. -->
+                        <!-- Static spectrogram drawn by player.js from the
+                             decoded stream audio above (see player.js);
+                             hidden until its toggle is pressed. Detail
+                             page only (#75). -->
                         <div class="audio-player__spectrogram"
                              id="spectrogram-{{ track.slug }}"
                              data-player-spectrogram
@@ -143,10 +143,6 @@
                                    step="0.05"
                                    value="1"
                                    aria-label="Volume for {{ track.title }}">
-                            <button type="button"
-                                    class="audio-player__rate"
-                                    data-player-rate
-                                    aria-label="Playback speed for {{ track.title }}, currently 1x">1x</button>
                             <button type="button"
                                     class="audio-player__spectrogram-toggle"
                                     data-player-spectrogram-toggle
