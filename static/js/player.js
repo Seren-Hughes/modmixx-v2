@@ -93,25 +93,31 @@
   // quiet recording still uses the palette; -80dB below that peak is
   // the dark end. Relative mapping keeps a track's soft/loud balance.
   const SPECTROGRAM_MIN_DB = -80;
-  const SPECTROGRAM_BACKGROUND = '#0b0618';
+  const SPECTROGRAM_BACKGROUND = '#211b24';
   let spectrogramPalette = null;
   let fftTables = null; // bit-reversal, twiddles and Hann window, built once
 
-  // 256-entry brand palette (#90): silence stays near-black violet
-  // (the canvas background), then brand purple #B544D0 -> hot pink
-  // #F82170 -> orange #F3682C -> yellow #FFD20B as energy rises, so
-  // loud parts land on the warm brand end. Built once and shared by
-  // every player: indices are the 0..255 magnitude steps
-  // computeSpectrogramColumns() produces, so a lookup table is
+  // 256-entry muted palette (#94, replacing the saturated brand ramp
+  // from #90): silence and low energy stay in deep plum-charcoal
+  // (#211B24, the canvas background -- near the --color-text family so
+  // quiet areas recede instead of carrying colour), then muted mauve
+  // #7A3E54 -> dusty raspberry #A64D54 -> softened coral #CC7858 ->
+  // warm sand #E0BA78 as energy rises. The pink identity is kept but
+  // desaturated and darkened, and only peaks reach the warm sand end,
+  // so a 240px graph no longer reads garish. A sixth stop stretches
+  // the dark end over more of the range for the same reason. Built
+  // once and shared by every player: indices are the 0..255 magnitude
+  // steps computeSpectrogramColumns() produces, so a lookup table is
   // cheaper than interpolating a gradient per cell.
   function spectrogramColors() {
     if (spectrogramPalette) return spectrogramPalette;
     const stops = [
-      [11, 6, 24],
-      [181, 68, 208],
-      [248, 33, 112],
-      [243, 104, 44],
-      [255, 210, 11]
+      [33, 27, 36],
+      [74, 44, 62],
+      [122, 62, 84],
+      [166, 77, 84],
+      [204, 120, 88],
+      [224, 186, 120]
     ];
     spectrogramPalette = [];
     for (let i = 0; i < 256; i++) {
