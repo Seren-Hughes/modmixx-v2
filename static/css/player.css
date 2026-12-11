@@ -274,6 +274,24 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Vectorscope snapshot (#109): square-ish canvas centred in the
+   panel, dark plum like the spectrogram plot so the low-alpha
+   raspberry points read as density on it. The canvas paints its
+   own grid and captions (see drawStereo in player.js). */
+.audio-analysis__stereo {
+    display: flex;
+    justify-content: center;
+    margin-bottom: var(--spacing-xs);
+}
+
+.audio-analysis__stereo-canvas {
+    display: block;
+    width: min(100%, 280px);
+    aspect-ratio: 1 / 1;
+    background: #211b24;
+    border-radius: var(--border-radius-md);
+}
+
 /* Analysis panels (#76): the seven-band EQ list, stereo balance bar
    and loudness metrics, rendered by player.js as plain HTML inside
    hidden-until-toggled panels in the below-player section. The
@@ -344,6 +362,80 @@
 }
 
 .audio-analysis__metrics dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Horizontal loudness meter (#109): one track on a -48..0dB scale.
+   The fill's width, the peak marker's position and the headroom
+   segment are set inline by player.js from loudnessMeterFractions()
+   (see player.js for why the scale is linear in dB); the muted
+   hatched segment stays distinct from the empty track between the
+   fill and the peak so "headroom" never reads as signal. */
+.audio-analysis__meter {
+    margin-bottom: var(--spacing-xs);
+}
+
+.audio-analysis__meter-track {
+    position: relative;
+    height: 16px;
+    background: #e9ecef;
+    border-radius: var(--border-radius-sm);
+    overflow: hidden;
+}
+
+.audio-analysis__meter-fill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
+}
+
+.audio-analysis__meter-headroom {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: repeating-linear-gradient(45deg, #ced4da 0 6px, #dee2e6 6px 12px);
+}
+
+.audio-analysis__meter-peak {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--color-text);
+}
+
+.audio-analysis__meter-scale {
+    position: relative;
+    height: 1.3em;
+    margin-top: 2px;
+    color: #666;
+    font-size: 0.8em;
+    font-variant-numeric: tabular-nums;
+}
+
+.audio-analysis__meter-scale span {
+    position: absolute;
+    transform: translateX(-50%);
+}
+
+.audio-analysis__meter-scale .is-first {
+    transform: none;
+}
+
+.audio-analysis__meter-scale .is-last {
+    transform: translateX(-100%);
+}
+
+.audio-analysis__meter-labels {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-sm);
     margin: 0;
     font-variant-numeric: tabular-nums;
 }

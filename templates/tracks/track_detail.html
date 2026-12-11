@@ -198,28 +198,70 @@
                             </div>
                         </div>
                         <div class="audio-analysis__panel" data-audio-analysis-panel="stereo">
-                            <!-- Stereo width (#76): correlation and
-                                 left/right balance from the decoded
-                                 channel data, computed lazily on first
+                            <!-- Stereo width (#76): an Ozone-style
+                                 vectorscope snapshot (#109) plus the
+                                 correlation and left/right balance
+                                 figures, computed lazily by player.js
+                                 from the decoded channel data on first
                                  toggle; hidden until then. Detail only. -->
                             <div class="audio-analysis__content"
                                  id="analysis-stereo-{{ track.slug }}"
                                  data-player-analysis="stereo"
                                  hidden>
+                                <div class="audio-analysis__stereo" data-analysis-stereo>
+                                    <canvas class="audio-analysis__stereo-canvas"
+                                            data-analysis-stereo-canvas
+                                            aria-hidden="true"></canvas>
+                                </div>
                                 <div data-analysis-body></div>
                             </div>
                         </div>
                         <div class="audio-analysis__panel" data-audio-analysis-panel="loudness">
-                            <!-- Loudness/headroom (#76): peak and average
-                                 (RMS) levels from the decoded audio,
-                                 computed lazily on first toggle; hidden
-                                 until then. Detail page only. The RMS
-                                 figure is a plain average level, not a
-                                 streaming LUFS measurement (see note). -->
+                            <!-- Loudness/headroom (#76): a horizontal
+                                 meter (#109; RMS fill, peak marker and
+                                 the headroom segment up to 0dB on a
+                                 -48..0dB scale) plus the numeric
+                                 levels, computed lazily by player.js
+                                 from the decoded audio on first toggle;
+                                 hidden until then. Detail page only.
+                                 The RMS figure is a plain average
+                                 level, not a streaming LUFS
+                                 measurement (see note). player.js
+                                 fills the meter widths and values;
+                                 the skeleton below is its static
+                                 starting state. -->
                             <div class="audio-analysis__content"
                                  id="analysis-loudness-{{ track.slug }}"
                                  data-player-analysis="loudness"
                                  hidden>
+                                <div class="audio-analysis__meter" data-loudness-meter>
+                                    <div class="audio-analysis__meter-track"
+                                         role="meter"
+                                         aria-label="Average level (RMS)"
+                                         aria-valuemin="-48"
+                                         aria-valuemax="0"
+                                         aria-valuenow="-48"
+                                         aria-valuetext="Average level not yet measured"
+                                         data-loudness-meter-track>
+                                        <span class="audio-analysis__meter-headroom"
+                                              data-loudness-meter-headroom></span>
+                                        <span class="audio-analysis__meter-fill"
+                                              data-loudness-meter-fill></span>
+                                        <span class="audio-analysis__meter-peak"
+                                              data-loudness-meter-peak></span>
+                                    </div>
+                                    <div class="audio-analysis__meter-scale" aria-hidden="true">
+                                        <span class="is-first" style="left: 0%">-48</span>
+                                        <span style="left: 50%">-24</span>
+                                        <span style="left: 75%">-12</span>
+                                        <span style="left: 87.5%">-6</span>
+                                        <span class="is-last" style="left: 100%">0</span>
+                                    </div>
+                                    <p class="audio-analysis__meter-labels">
+                                        <span data-loudness-meter-peak-label></span>
+                                        <span data-loudness-meter-headroom-label></span>
+                                    </p>
+                                </div>
                                 <div data-analysis-body></div>
                                 <p class="audio-analysis__note">Streaming loudness (LUFS) is measured differently from this average level.</p>
                             </div>
