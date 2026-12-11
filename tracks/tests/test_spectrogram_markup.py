@@ -19,14 +19,18 @@ TEST_STORAGES = {
 
 # player.js enhances by these hooks: the spectrogram toggle in the
 # controls, its hidden canvas container, and the aria-controls pairing
-# between them. The JS itself is not exercised here (there is no JS
-# test harness; the live analyser behaviour needs a browser); these
-# tests pin the markup contract it relies on, on every surface that
-# renders a player (feed cards are covered server-side; feed.js builds
-# the same markup for infinite-scroll cards).
+# between them. Since #75 the spectrogram is a detailed analysis view,
+# so only the track detail page renders it; feed cards (server-side
+# here, feed.js-built for infinite scroll) and profile players render
+# none of it, and player.js no-ops when the elements are absent. The
+# spectrogram itself is static since #74 (computed in player.js from
+# the decoded buffer, never by touching the <audio> element); the JS
+# is not exercised here (there is no JS test harness), so these tests
+# pin the markup contract it relies on.
 SPECTROGRAM_HOOKS = (
     "data-player-spectrogram-toggle",
     "data-player-spectrogram-canvas",
+    "data-player-spectrogram",
 )
 
 
@@ -57,9 +61,10 @@ class SpectrogramMarkupTests(TestCase):
         for hook in SPECTROGRAM_HOOKS:
             with self.subTest(hook=hook):
                 self.assertContains(response, hook)
-        # Hidden until player.js routes playback through the blob
-        # graph and the toggle is pressed, so no-JS and small-screen
-        # states show no empty spectrogram strip.
+        # Hidden until the toggle is pressed and player.js has decoded
+        # the stream and drawn the static columns, so no-JS (native
+        # controls) and still-decoding states show no empty strip and
+        # playback is never waiting on the spectrogram.
         self.assertContains(response, "data-player-spectrogram\n")
         # The toggle names the track and starts unpressed; player.js
         # flips aria-pressed and the label when toggled.
@@ -76,12 +81,14 @@ class SpectrogramMarkupTests(TestCase):
             f'id="spectrogram-{self.track.slug}"',
         )
 
-    def test_feed_renders_spectrogram_markup(self):
-        self.client.force_login(self.user)
-
-        response = self.client.get(reverse("track_feed"))
-
-        self.assert_spectrogram_markup(response)
+    def assert_no_spectrogram_markup(self, response):
+        self.assertEqual(response.status_code, 200)
+        for hook in SPECTROGRAM_HOOKS:
+            with self.subTest(hook=hook):
+                self.assertNotContains(response, hook)
+        self.assertNotContains(
+            response, f'id="spectrogram-{self.track.slug}"'
+        )
 
     def test_track_detail_renders_spectrogram_markup(self):
         self.client.force_login(self.user)
@@ -94,11 +101,18 @@ class SpectrogramMarkupTests(TestCase):
 
         self.assert_spectrogram_markup(response)
 
-    def test_profile_renders_spectrogram_markup(self):
+    def test_feed_renders_no_spectrogram_markup(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("track_feed"))
+
+        self.assert_no_spectrogram_markup(response)
+
+    def test_profile_renders_no_spectrogram_markup(self):
         self.client.force_login(self.user)
 
         response = self.client.get(
             reverse("profile", kwargs={"username": "listener"})
         )
 
-        self.assert_spectrogram_markup(response)
+        self.assert_no_spectrogram_markup(response)
