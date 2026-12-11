@@ -56,7 +56,21 @@ class ProfileForm(forms.ModelForm):
         bio: Short biography or description.
         pronouns: User's preferred pronouns.
         profile_picture: Optional profile image.
+        is_public: Whether anonymous visitors may view this profile
+            and its public tracks without signing in.
     """
+
+    # Mirrors the model default: an unticked box is a valid "no",
+    # which is what lets editing turn a public profile private again.
+    is_public = forms.BooleanField(
+        required=False,
+        label="Public profile",
+        help_text=(
+            "Anyone can view your profile and public tracks "
+            "without signing in."
+        ),
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
 
     class Meta:
         model = Profile
@@ -66,6 +80,7 @@ class ProfileForm(forms.ModelForm):
             "bio",
             "pronouns",
             "profile_picture",
+            "is_public",
         ]
 
     def __init__(self, *args, **kwargs):

@@ -90,6 +90,7 @@ class Profile(models.Model):
         bio: Optional biography text (max 500 chars, XSS protected in forms)
         pronouns: User's preferred pronouns (free text, max 50 chars)
         profile_picture: Optional profile image (uploaded to S3, moderated)
+        is_public: Whether anonymous visitors may view this profile page
         moderation_status: PENDING/APPROVED/REJECTED status for profile images
         moderation_labels: AWS Rekognition labels if image rejected
         moderated_at: Timestamp of last moderation check
@@ -149,6 +150,13 @@ class Profile(models.Model):
     profile_picture = models.ImageField(
         upload_to="profile_pictures/", blank=True, null=True
     )
+
+    # Off by default so profiles stay members-only until the owner
+    # opts in. Defaulting public would open up every existing
+    # profile, bio and track list to anonymous visitors at once,
+    # which is not the sheltered-community behaviour this site has
+    # always had.
+    is_public = models.BooleanField(default=False)
 
     MOD_STATUS = (
         ("PENDING", "Pending"),
