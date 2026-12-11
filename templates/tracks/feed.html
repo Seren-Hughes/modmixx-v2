@@ -428,6 +428,19 @@
                                 </div>
                             {% endif %}
                         </div>
+                        <!-- Public Track -->
+                        <div class="mb-3 form-check">
+                            {{ upload_form.is_public }}
+                            <label for="{{ upload_form.is_public.id_for_label }}" class="form-check-label">{{ upload_form.is_public.label }}</label>
+                            {% if upload_form.is_public.help_text %}
+                                <div class="form-text">{{ upload_form.is_public.help_text }}</div>
+                            {% endif %}
+                            {% if upload_form.is_public.errors %}
+                                <div class="invalid-feedback">
+                                    {% for error in upload_form.is_public.errors %}{{ error }}{% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
                     </div>
                     <div class="modal-footer">
                         <a href="{% url 'track_feed' %}" class="btn btn-secondary">Cancel</a>

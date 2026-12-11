@@ -179,6 +179,7 @@
                     <a href="{% url 'track_feed' %}" class="btn btn-secondary">
                         <i class="fa fa-arrow-left me-1"></i> Back to Feed
                     </a>
+                    {% if user.is_authenticated %}
                     <!-- Like toggle: plain POST works without JS;
                          comments.js intercepts it when JS is on. -->
                     <form method="post"
@@ -200,6 +201,14 @@
                             (<span data-like-count>{{ like_count }}</span>)
                         </button>
                     </form>
+                    {% else %}
+                    {# Anonymous visitors on a public track can listen but not like; the toggle is login-only. #}
+                    <p class="text-muted mb-0">
+                        <i class="fa fa-heart me-1" aria-hidden="true"></i>
+                        {{ like_count }} like{{ like_count|pluralize }}
+                        · <a href="{% url 'login' %}?next={% url 'track_detail' track.slug %}">Sign in</a> to like or comment
+                    </p>
+                    {% endif %}
                     <!-- Track owner actions -->
                     {% if user == track.user %}
                         <a href="{% url 'track_edit' track.slug %}" class="btn btn-primary">
@@ -213,12 +222,15 @@
                         </button>
                     {% endif %}
                 </div>
+                {% if user.is_authenticated %}
                 <!-- Report form, detail page only. Reports land in the
                      admin moderation queue; nothing about them is
                      shown publicly. The details disclosure keeps the
                      form hidden until Report is pressed and still works
                      without JS, unlike a button toggling a hidden
-                     region, so the plain POST below is unchanged. -->
+                     region, so the plain POST below is unchanged.
+                     Members only, like the endpoint: anonymous
+                     visitors on a public track get no report form. -->
                 <div class="mt-4">
                     <details>
                         <summary class="btn btn-outline-danger btn-sm"
@@ -247,6 +259,7 @@
                         </form>
                     </details>
                 </div>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -259,6 +272,7 @@
                     Comments
                     <span id="comment-count" class="badge bg-secondary ms-2">{{ visible_comment_count }}</span>
                 </h3>
+                {% if user.is_authenticated %}
                 <!-- Comment Submission Form -->
                 <div class="card mb-4">
                     <div class="card-body">
@@ -281,6 +295,16 @@
                         </form>
                     </div>
                 </div>
+                {% else %}
+                {# Anonymous visitors can read a public track and its comments but not post one. #}
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <p class="mb-0">
+                            <a href="{% url 'login' %}?next={% url 'track_detail' track.slug %}#comments">Sign in</a> to comment on this track.
+                        </p>
+                    </div>
+                </div>
+                {% endif %}
                 <!-- Comments Display -->
                 <div class="comments-list">
                     {% for comment in comments %}

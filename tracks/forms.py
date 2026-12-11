@@ -203,6 +203,8 @@ class TrackUploadForm(forms.ModelForm):
         challenge (MonthlyChallenge): Optional monthly challenge entry.
         feedback_wanted (bool): Whether the uploader is asking other
             members for constructive feedback on this track.
+        is_public (bool): Whether anyone with the link can listen
+            to this track without signing in, once it is approved.
 
     Validation:
         - Audio files: Content-type verification, size limits,
@@ -264,6 +266,19 @@ class TrackUploadForm(forms.ModelForm):
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
 
+    # Mirrors the boolean default on the model, like feedback_wanted
+    # above: an unticked box is a valid "no", which is what lets
+    # editing make a track private again.
+    is_public = forms.BooleanField(
+        required=False,
+        label="Public track",
+        help_text=(
+            "Anyone with the link can listen once approved, "
+            "without signing in."
+        ),
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+
     class Meta:
         model = Track
         fields = [
@@ -273,6 +288,7 @@ class TrackUploadForm(forms.ModelForm):
             "track_image",
             "challenge",
             "feedback_wanted",
+            "is_public",
         ]
         widgets = {
             "title": forms.TextInput(

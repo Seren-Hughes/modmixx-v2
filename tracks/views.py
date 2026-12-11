@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db.models import (
@@ -96,6 +97,18 @@ def _is_ajax(request):
     return request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
 
+def _track_open_to_anonymous(track):
+    """Whether a visitor without an account may open this track.
+
+    Both halves matter: the owner has to tick public, and the track
+    has to have cleared moderation. A public track that is still
+    pending (or was rejected) stays hidden from anonymous visitors,
+    so a shared link never surfaces unmoderated artwork or audio.
+    Logged-in members are not subject to this rule at all.
+    """
+    return track.is_public and track.moderation_status == "APPROVED"
+
+
 def _redirect_back(request, fallback_url):
     """Redirect to the Referer when it is same-site, else to fallback.
 
@@ -148,7 +161,6 @@ def track_feed(request):
     )
 
 
-@login_required
 def track_detail(request, slug):
     """
     Display individual track page with full details and comment functionality.
@@ -193,10 +205,19 @@ def track_detail(request, slug):
         comments: QuerySet of approved Comment objects
         form: CommentForm for new comment submission with validation errors
     """
-    # All users can see all tracks - moderation only affects image display
+    # Logged-in members can see all tracks - moderation only affects
+    # image display for them. Anonymous visitors are narrower: only
+    # public, approved tracks open for them (a shared link should
+    # work without an account). Anyone else goes to login, which is
+    # what this page did for anonymous visitors before public tracks
+    # existed, pending public tracks included.
     track = get_object_or_404(
         Track.objects.select_related("user", "user__profile"), slug=slug
     )
+    if not request.user.is_authenticated and not _track_open_to_anonymous(
+        track
+    ):
+        return redirect_to_login(request.get_full_path())
 
     # The comment partial recurses into replies and reads each author's
     # profile, so load reply authors up front instead of querying per
@@ -224,9 +245,20 @@ def track_detail(request, slug):
     visible_comment_count = comments.filter(deleted=False).count()
 
     like_count = track.likes.count()
-    liked_by_me = track.likes.filter(user=request.user).exists()
+    # AnonymousUser has no pk to match, so only ask for members,
+    # as the feed queryset does.
+    liked_by_me = (
+        track.likes.filter(user=request.user).exists()
+        if request.user.is_authenticated
+        else False
+    )
 
-    # Handle comment submission with content moderation
+    # Handle comment submission with content moderation. Commenting
+    # stays members-only even on a public track: an anonymous POST
+    # (the template hides the form, but a hand-made one is possible)
+    # goes to login instead of trying to save against AnonymousUser.
+    if request.method == "POST" and not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
     if request.method == "POST":
         form = CommentForm(request.POST)
         if form.is_valid():
@@ -726,31 +758,39 @@ def track_audio_api(request, slug):
 # fetch() of the media URL fails before decodeAudioData ever runs -- the
 # <audio> element plays it fine, but Web Audio analysis needs the bytes
 # served from our own origin. This endpoint re-serves the track's own
-# file through members-only Django; it never takes a path from the
+# file through Django itself; it never takes a path from the
 # client, so storage credentials and other files stay unreachable here.
 # Access mirrors the feed's rule with the owner's preview exception
-# (as on the track page): non-owners only reach APPROVED tracks, while
-# the owner can stream their own track at any moderation status.
-@login_required
+# (as on the track page): logged-in non-owners only reach APPROVED
+# tracks, while the owner can stream their own track at any moderation
+# status. Anonymous visitors reach only public, approved tracks --
+# the same rule as the track page, so the waveform on a shared link
+# works without an account -- and are sent to login for anything
+# else, as this endpoint did for all of them before.
 @require_GET
 def track_audio_stream(request, slug):
     """Stream a track's audio file from the default storage.
 
     Args:
-        request: HTTP request object (logged-in member)
+        request: HTTP request object
         slug: Track slug identifier
 
     Returns:
-        FileResponse streaming the stored audio inline, or 404 when the
-        track does not exist, is not approved for this viewer, or has
-        no stored file.
+        FileResponse streaming the stored audio inline, a redirect to
+        login for anonymous visitors this track is not open to, or
+        404 when the track does not exist, is not approved for this
+        viewer, or has no stored file.
     """
     track = get_object_or_404(
-        Track.objects.filter(
-            Q(moderation_status="APPROVED") | Q(user=request.user)
-        ),
-        slug=slug,
+        Track.objects.select_related("user"), slug=slug
     )
+    if not request.user.is_authenticated:
+        if not _track_open_to_anonymous(track):
+            return redirect_to_login(request.get_full_path())
+    elif track.moderation_status != "APPROVED" and (
+        track.user_id != request.user.pk
+    ):
+        raise Http404("Track not found")
     if not track.audio_file:
         raise Http404("Track not found")
     try:

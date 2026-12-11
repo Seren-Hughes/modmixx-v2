@@ -82,6 +82,15 @@
                             {% endif %}
                             {% if form.feedback_wanted.errors %}<div class="text-danger">{{ form.feedback_wanted.errors }}</div>{% endif %}
                         </div>
+                        <!-- Public Track -->
+                        <div class="mb-3 form-check">
+                            {{ form.is_public }}
+                            <label for="{{ form.is_public.id_for_label }}" class="form-check-label">{{ form.is_public.label }}</label>
+                            {% if form.is_public.help_text %}
+                                <div id="id_is_public_helptext" class="form-text">{{ form.is_public.help_text }}</div>
+                            {% endif %}
+                            {% if form.is_public.errors %}<div class="text-danger">{{ form.is_public.errors }}</div>{% endif %}
+                        </div>
                         <div class="d-flex justify-content-between">
                             <a href="{% url 'track_detail' track.slug %}" class="btn btn-secondary">Cancel</a>
                             <button type="submit" class="btn btn-primary">Update Track</button>
