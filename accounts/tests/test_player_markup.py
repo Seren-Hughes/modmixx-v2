@@ -18,7 +18,9 @@ TEST_STORAGES = {
 
 # player.js binds by these hooks, so the profile list must render all
 # of them. The JS itself is not exercised here (there is no JS test
-# harness); these tests pin the contract it relies on.
+# harness); these tests pin the contract it relies on. Playback speed
+# was removed everywhere (#78) and the spectrogram is detail-only
+# (#75), so neither renders here.
 PLAYER_HOOKS = (
     "data-audio-player",
     "data-audio-element",
@@ -28,7 +30,6 @@ PLAYER_HOOKS = (
     "data-player-remaining",
     "data-player-mute",
     "data-player-volume",
-    "data-player-rate",
     "data-player-announcer",
     "data-player-error",
 )
@@ -79,6 +80,10 @@ class ProfilePlayerMarkupTests(TestCase):
         self.assertNotContains(response, 'type="audio/ogg"')
         # Custom controls replace the native ones here too
         self.assertNotContains(response, "<audio controls")
+        # No playback-speed control (#78) and no spectrogram (#75)
+        # on the profile players.
+        self.assertNotContains(response, "data-player-rate")
+        self.assertNotContains(response, "data-player-spectrogram")
         # Labels name the track, so controls are usable out of context
         self.assertContains(
             response,

@@ -69,7 +69,6 @@
 }
 
 .audio-player__mute,
-.audio-player__rate,
 .audio-player__spectrogram-toggle {
     flex: 0 0 auto;
     min-width: 40px;
@@ -83,7 +82,6 @@
 }
 
 .audio-player__mute:hover,
-.audio-player__rate:hover,
 .audio-player__spectrogram-toggle:hover {
     background: var(--color-accent-3);
 }
@@ -100,12 +98,6 @@
 .audio-player__spectrogram-label {
     font-size: 0.9em;
     margin-left: var(--spacing-xs);
-}
-
-.audio-player__rate {
-    font-weight: 700;
-    font-size: 0.9em;
-    padding: 0 var(--spacing-xs);
 }
 
 /* Tabular figures keep the clock from jittering as digits change width */
@@ -136,7 +128,6 @@
    make the focus position obvious rather than relying on defaults. */
 .audio-player__toggle:focus-visible,
 .audio-player__mute:focus-visible,
-.audio-player__rate:focus-visible,
 .audio-player__spectrogram-toggle:focus-visible,
 .audio-player__seek:focus-visible,
 .audio-player__volume:focus-visible {
@@ -145,16 +136,18 @@
 }
 
 /* Waveform strip above the controls, drawn by player.js from cached
-   peaks (see loadPeaks there). It starts hidden, is unhidden while
+   peaks (see loadDecodedAudio there). It starts hidden, is unhidden while
    peaks load, and is hidden again if decoding fails -- the seek slider
    underneath remains the position control either way. touch-action
    keeps a drag on the strip from scrolling the page instead of
-   seeking; the strip is only 56px tall, so page scroll stays easy. */
+   seeking; the strip is only 56px tall, so page scroll stays easy.
+   The strip itself is clear (#78): no background, border or box, so
+   whatever is behind the player (white on the current pages) shows
+   through and only the rounded bars are visible. */
 .audio-player__waveform {
     height: 56px;
     margin-bottom: var(--spacing-xs);
-    background: var(--color-accent-3);
-    border-radius: var(--border-radius-md);
+    background: transparent;
     cursor: pointer;
     touch-action: none;
 }
@@ -185,12 +178,11 @@
     }
 }
 
-/* Spectrogram strip, drawn by player.js from an AnalyserNode during
-   playback. Hidden until its toggle is pressed; the dark background
-   matches the low end of its colour map, so an enabled-but-paused
-   spectrogram still reads as an empty strip rather than a flash of
-   unpainted canvas. No animation of its own: the scrolling content
-   is the spectrogram itself. */
+/* Spectrogram strip (track detail only, #75), drawn by player.js
+   statically from the decoded audio for the whole track (#74).
+   Hidden until its toggle is pressed; the dark background matches
+   the low end of its colour map, so a still-decoding spectrogram
+   reads as an empty strip rather than a flash of unpainted canvas. */
 .audio-player__spectrogram {
     height: 120px;
     margin-bottom: var(--spacing-xs);
@@ -242,7 +234,6 @@
 @media (prefers-reduced-motion: reduce) {
     .audio-player__toggle,
     .audio-player__mute,
-    .audio-player__rate,
     .audio-player__spectrogram-toggle {
         transition: none;
     }

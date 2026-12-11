@@ -19,7 +19,10 @@ TEST_STORAGES = {
 
 # player.js binds by these hooks, so every surface must render all of
 # them. The JS itself is not exercised here (there is no JS test
-# harness); these tests pin the contract it relies on.
+# harness); these tests pin the contract it relies on. The playback
+# speed control was removed everywhere (#78), so no surface renders
+# data-player-rate; the spectrogram is detail-only (#75) and is
+# pinned in test_spectrogram_markup.py.
 PLAYER_HOOKS = (
     "data-audio-player",
     "data-audio-element",
@@ -29,7 +32,6 @@ PLAYER_HOOKS = (
     "data-player-remaining",
     "data-player-mute",
     "data-player-volume",
-    "data-player-rate",
     "data-player-announcer",
     "data-player-error",
 )
@@ -72,6 +74,8 @@ class PlayerMarkupTests(TestCase):
         self.assertNotContains(response, 'type="audio/mpeg"')
         # Custom controls replace the native ones on these pages
         self.assertNotContains(response, "<audio controls")
+        # Playback speed was removed (#78): no rate hook anywhere.
+        self.assertNotContains(response, "data-player-rate")
         # Labels name the track, so controls are usable out of context
         self.assertContains(
             response,
@@ -104,3 +108,13 @@ class PlayerMarkupTests(TestCase):
         )
 
         self.assert_player_markup(response)
+        # The detail page is the one surface with the waveform strip
+        # and the spectrogram toggle/container player.js enhances.
+        for hook in (
+            "data-player-waveform",
+            "data-player-waveform-canvas",
+            "data-player-spectrogram-toggle",
+            "data-player-spectrogram-canvas",
+        ):
+            with self.subTest(hook=hook):
+                self.assertContains(response, hook)
