@@ -84,12 +84,14 @@ class SpectrogramMarkupTests(TestCase):
         )
         # Below the player (#94): the analysis section (and the
         # spectrogram toggle/graph inside it) renders after the
-        # player controls in source order, so the controls row stays
-        # compact and future analysis tools can join the section.
-        # data-player-seek is the seek slider inside the controls row.
+        # player in source order, so the trigger row stays compact
+        # and future analysis tools can join the section.
+        # data-player-toggle is the detail page's play trigger (the
+        # seek slider lives on the pinned bar since #84, after this
+        # section in source order, so it cannot anchor the check).
         self.assertContains(response, "data-audio-analysis")
         html = response.content.decode()
-        controls_index = html.index("data-player-seek")
+        controls_index = html.index("data-player-toggle")
         for hook in (
             "data-audio-analysis",
             "data-player-spectrogram-toggle",
@@ -109,7 +111,7 @@ class SpectrogramMarkupTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         html = response.content.decode()
-        controls_index = html.index("data-player-seek")
+        controls_index = html.index("data-player-toggle")
         self.assertGreater(
             html.index("data-audio-analysis"), controls_index
         )

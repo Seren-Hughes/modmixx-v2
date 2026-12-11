@@ -18,22 +18,18 @@ TEST_STORAGES = {
 }
 
 # player.js binds by these hooks, so every surface must render all of
-# them. The JS itself is not exercised here (there is no JS test
-# harness); these tests pin the contract it relies on. The playback
-# speed control was removed everywhere (#78), so no surface renders
-# data-player-rate; the spectrogram is detail-only (#75) and is
-# pinned in test_spectrogram_markup.py.
+# them. Since #84 the per-page roots are play triggers only: there is
+# no per-root <audio>, seek, volume or error element any more -- those
+# live on the single pinned bar in base.html (see
+# test_pinned_player.py). The JS itself is not exercised here (there
+# is no JS test harness); these tests pin the contract it relies on.
+# The playback speed control was removed everywhere (#78), so no
+# surface renders data-player-rate; the spectrogram is detail-only
+# (#75) and is pinned in test_spectrogram_markup.py.
 PLAYER_HOOKS = (
     "data-audio-player",
-    "data-audio-element",
     "data-player-toggle",
-    "data-player-seek",
-    "data-player-elapsed",
-    "data-player-remaining",
-    "data-player-mute",
-    "data-player-volume",
     "data-player-announcer",
-    "data-player-error",
 )
 
 
@@ -66,29 +62,42 @@ class PlayerMarkupTests(TestCase):
             with self.subTest(hook=hook):
                 self.assertContains(response, hook)
         # The shared controller and its styles are actually loaded
+        # (from base.html since #84, on every page).
         self.assertContains(response, "js/player.js")
         self.assertContains(response, "css/player.css")
-        # One <source>, offered with the type the API reports
-        self.assertContains(response, 'preload="metadata"')
-        self.assertContains(response, 'type="audio/wav"', count=1)
-        self.assertNotContains(response, 'type="audio/mpeg"')
-        # Custom controls replace the native ones on these pages
+        # No per-root audio element or controls: the only <audio> is
+        # the pinned element, and seek/volume/error hooks are the
+        # pinned bar's (data-pinned-*), not data-player-seek etc.
+        self.assertNotContains(response, "data-audio-element")
+        self.assertNotContains(response, "data-player-seek")
+        self.assertNotContains(response, "data-player-volume")
+        self.assertNotContains(response, "data-player-error")
         self.assertNotContains(response, "<audio controls")
+        self.assertNotContains(response, 'type="audio/mpeg"')
         # Playback speed was removed (#78): no rate hook anywhere.
         self.assertNotContains(response, "data-player-rate")
-        # Labels name the track, so controls are usable out of context
+        # The trigger carries slug/title/artist/src for the pinned
+        # element; labels name the track, so the trigger is usable
+        # out of context, and the pinned seek/volume are present.
+        self.assertContains(
+            response, f'data-player-slug="{self.track.slug}"'
+        )
+        self.assertRegex(
+            response.content.decode(),
+            r'data-audio-src="[^"]*player\.wav"',
+        )
         self.assertContains(
             response,
             'aria-label="Play Player Track by Listener"',
         )
         self.assertContains(
-            response, 'aria-label="Seek through Player Track"'
+            response, 'aria-label="Seek through current track"'
         )
         self.assertContains(
-            response, 'aria-label="Volume for Player Track"'
+            response, 'aria-label="Volume for current track"'
         )
         self.assertContains(
-            response, 'aria-label="Mute Player Track"'
+            response, 'aria-label="Mute current track"'
         )
 
     def test_feed_renders_player_markup(self):

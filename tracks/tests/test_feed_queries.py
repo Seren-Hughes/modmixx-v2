@@ -113,13 +113,16 @@ class FeedQueryTests(TestCase):
         )
         self.assertEqual(api_track["audio_mime_type"], "audio/wav")
 
-        # The server-rendered pages offer the player the same type
+        # The server-rendered pages hand the player the same file:
+        # since #84 the trigger's data-audio-src carries the wav URL
+        # for the pinned element (there is no per-page <source>
+        # with a type any more).
         feed = self.client.get(reverse("track_feed"))
-        self.assertContains(feed, 'type="audio/wav"')
+        self.assertContains(feed, 'counted.wav"')
         detail = self.client.get(
             reverse("track_detail", kwargs={"slug": self.track.slug})
         )
-        self.assertContains(detail, 'type="audio/wav"')
+        self.assertContains(detail, 'counted.wav"')
 
     def test_feed_query_count_does_not_grow_per_track(self):
         self.client.force_login(self.user)
