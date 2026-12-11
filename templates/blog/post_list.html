@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Blog | modmixx{% endblock %}
+{% block content %}
+    <div class="mb-4">
+        <h1 class="h5">modmixx Blog</h1>
+        <p class="text-muted mb-0">News, how-tos, tutorials, freeware, hardware, reviews and interviews</p>
+    </div>
+    <div class="mb-3">
+        {% if current_category %}
+            <a href="{% url 'blog:post_list' %}"
+               class="btn btn-outline-primary btn-sm rounded-pill">All articles</a>
+        {% else %}
+            <a href="{% url 'blog:post_list' %}"
+               class="btn btn-primary btn-sm rounded-pill"
+               aria-current="true">All articles</a>
+        {% endif %}
+        {% for value, label in categories %}
+            {% if current_category == value %}
+                <a href="{% url 'blog:post_list' %}?category={{ value }}"
+                   class="btn btn-primary btn-sm rounded-pill"
+                   aria-current="true">{{ label }}</a>
+            {% else %}
+                <a href="{% url 'blog:post_list' %}?category={{ value }}"
+                   class="btn btn-outline-primary btn-sm rounded-pill">{{ label }}</a>
+            {% endif %}
+        {% endfor %}
+    </div>
+    {% if posts %}
+        {% for post in posts %}
+            <article class="card mb-3">
+                <div class="card-body">
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                        <span class="badge bg-secondary">{{ post.get_category_display }}</span>
+                        {% if post.is_sponsored %}
+                            <span class="badge bg-warning text-dark">Sponsored</span>
+                        {% endif %}
+                    </div>
+                    <h2 class="h5 mb-2">
+                        <a href="{% url 'blog:post_detail' post.slug %}"
+                           class="text-decoration-none">{{ post.title }}</a>
+                    </h2>
+                    <p class="text-muted mb-2">
+                        by {{ post.author.profile.display_name|default:post.author.profile.username|default:post.author.email }}
+                        &middot;
+                        {% if post.published_at %}
+                            {{ post.published_at|date:"j F Y" }}
+                        {% else %}
+                            {{ post.created_at|date:"j F Y" }}
+                        {% endif %}
+                    </p>
+                    <p class="mb-0">{{ post.body|truncatewords:25 }}</p>
+                </div>
+            </article>
+        {% endfor %}
+    {% else %}
+        <p class="text-muted mb-4">No articles yet.</p>
+    {% endif %}
+{% endblock %}
