@@ -41,4 +41,6 @@ urlpatterns = [
     path("dashboard/", include("dashboard.urls")),
     # Monthly challenge pages
     path("challenges/", include("challenges.urls")),
+    # Direct messages between users
+    path("messages/", include("messaging.urls")),
 ]

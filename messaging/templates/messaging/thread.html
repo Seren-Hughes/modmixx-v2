@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load static approved_images %}
+{% block title %}Message with {{ other_user.profile.display_name|default:other_user.profile.username|default:other_user.email }} | modmixx{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/messaging.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="messaging-container">
+        <p>
+            <a href="{% url 'messaging:inbox' %}">&larr; All messages</a>
+        </p>
+        <div class="d-flex align-items-center mb-3">
+            {% approved_profile_picture other_user.profile as avatar_url %}
+            {% if avatar_url %}
+                <img src="{{ avatar_url }}"
+                     class="messaging-avatar"
+                     alt="{{ other_user.profile.display_name|default:other_user.profile.username|default:other_user.email }}">
+            {% else %}
+                <span class="messaging-avatar messaging-avatar-placeholder" aria-hidden="true">
+                    {{ other_user.profile.display_name|default:other_user.profile.username|default:other_user.email|first|upper }}
+                </span>
+            {% endif %}
+            <h2 class="h5 mb-0 ms-2">
+                {{ other_user.profile.display_name|default:other_user.profile.username|default:other_user.email }}
+            </h2>
+        </div>
+        {% if thread_messages %}
+            <div class="messaging-thread">
+                {% for message in thread_messages %}
+                    <div class="messaging-bubble-row{% if message.sender == user %} messaging-bubble-row--own{% endif %}">
+                        <div class="messaging-bubble{% if message.sender == user %} messaging-bubble--own{% endif %}">
+                            <p>{{ message.body|linebreaksbr }}</p>
+                            <small class="messaging-bubble-meta">
+                                {{ message.created_at|timesince }} ago
+                                {% if message.sender == user and message.read_at %} &middot; Read{% endif %}
+                            </small>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-muted">No messages yet. Say hello.</p>
+        {% endif %}
+        <form method="post" class="messaging-send-form">
+            {% csrf_token %}
+            <label class="visually-hidden" for="{{ form.body.id_for_label }}">Message</label>
+            <div class="flex-grow-1">
+                {{ form.body }}
+                {% if form.body.errors %}
+                    <div class="text-danger small mt-1">{{ form.body.errors }}</div>
+                {% endif %}
+            </div>
+            <button type="submit" class="btn btn-primary">Send</button>
+        </form>
+    </div>
+{% endblock %}

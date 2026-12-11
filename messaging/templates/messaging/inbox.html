@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% load static approved_images %}
+{% block title %}Messages | modmixx{% endblock %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/messaging.css' %}">
+{% endblock %}
+{% block content %}
+    <div class="messaging-container">
+        <h2>Messages</h2>
+        {% if conversations %}
+            {% for conversation in conversations %}
+                {% with other=conversation.other_user %}
+                    <a class="messaging-row" href="{% url 'messaging:thread' conversation.pk %}">
+                        {# Approved avatars show to everyone; pending ones only to their owner. #}
+                        {% approved_profile_picture other.profile as avatar_url %}
+                        {% if avatar_url %}
+                            <img src="{{ avatar_url }}"
+                                 class="messaging-avatar"
+                                 alt="{{ other.profile.display_name|default:other.profile.username|default:other.email }}">
+                        {% else %}
+                            <span class="messaging-avatar messaging-avatar-placeholder" aria-hidden="true">
+                                {{ other.profile.display_name|default:other.profile.username|default:other.email|first|upper }}
+                            </span>
+                        {% endif %}
+                        <span class="messaging-row-body">
+                            <strong>{{ other.profile.display_name|default:other.profile.username|default:other.email }}</strong>
+                            {% if conversation.latest_message %}
+                                <span class="text-muted d-block">{{ conversation.latest_message.body|truncatewords:12 }}</span>
+                            {% else %}
+                                <span class="text-muted d-block">No messages yet</span>
+                            {% endif %}
+                        </span>
+                        <span class="messaging-row-meta">
+                            {% if conversation.last_message_at %}
+                                <small class="text-muted">{{ conversation.last_message_at|timesince }} ago</small>
+                            {% endif %}
+                            {% if conversation.unread_count %}
+                                <span class="badge bg-primary rounded-pill">{{ conversation.unread_count }}</span>
+                            {% endif %}
+                        </span>
+                    </a>
+                {% endwith %}
+            {% endfor %}
+        {% else %}
+            <p class="text-muted">No conversations yet. Use the Message button on a profile to start one.</p>
+        {% endif %}
+    </div>
+{% endblock %}

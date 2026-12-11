@@ -88,6 +88,7 @@ INSTALLED_APPS = [
     "comments",  # App for managing comments
     "contact",  # App for managing contact forms
     "challenges",  # App for monthly challenges
+    "messaging",  # App for direct messages between users
     "dashboard",  # Staff-only dashboard overview
     "storages",  # For AWS S3 storage
     "django_recaptcha",  # For reCAPTCHA integration in forms
@@ -118,6 +119,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "messaging.context_processors.unread_message_count",
             ],
         },
     },
