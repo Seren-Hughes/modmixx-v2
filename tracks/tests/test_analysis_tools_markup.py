@@ -23,10 +23,12 @@ TEST_STORAGES = {
 # all four (spectrogram included) in one toggle row above the
 # panels (#107), each paired with its panel by aria-controls/id and
 # aria-expanded, in the audio-analysis section below the player
-# (#94). The EQ panel carries its spectrum canvas (#108), the
-# stereo panel its vectorscope canvas (#109) and the loudness panel
-# its meter track (role="meter", #109), all as static skeletons
-# player.js fills from the decoded audio.
+# (#94). The EQ panel carries its spectrum canvas (#108) with the
+# hover tooltip (#115) inside the spectrum wrapper, the stereo
+# panel its vectorscope canvas (#109) and the loudness panel its
+# loudness-over-time canvas (#116) above its meter track
+# (role="meter", #109), all as static skeletons player.js fills
+# from the decoded audio.
 # Like the spectrogram (#75) the tools are a detailed analysis
 # view, so only the track detail page renders them; feed cards and
 # profile players render none of it, and player.js no-ops when the
@@ -47,6 +49,8 @@ ANALYSIS_HOOKS = (
     "data-analysis-stereo-canvas",
     "data-loudness-meter-track",
     "data-spectrum-readout",
+    "data-spectrum-tooltip",
+    "data-loudness-timeline-canvas",
 )
 
 
@@ -185,12 +189,43 @@ class AnalysisToolsMarkupTests(TestCase):
             html.index("data-analysis-stereo-canvas"),
             html.index('data-audio-analysis-panel="loudness"'),
         )
+        # The loudness-over-time canvas (#116) sits inside the
+        # loudness panel, above its meter track.
+        self.assertLess(
+            html.index('data-audio-analysis-panel="loudness"'),
+            html.index("data-loudness-timeline-canvas"),
+        )
+        self.assertLess(
+            html.index("data-loudness-timeline-canvas"),
+            html.index("data-loudness-meter-track"),
+        )
         self.assertContains(response, 'role="meter"')
         self.assertContains(response, 'aria-valuemin="-48"')
         self.assertContains(response, 'aria-valuemax="0"')
-        self.assertContains(
-            response, "Hover a band for details"
+        # EQ tooltip (#115): inside the spectrum wrapper, after the
+        # canvas; the live readout is visually-hidden markup inside
+        # the same wrapper, and there is no visible band list or
+        # permanent readout line under the graph any more.
+        self.assertLess(
+            html.index("data-analysis-spectrum-canvas"),
+            html.index("data-spectrum-tooltip"),
         )
+        self.assertLess(
+            html.index("data-spectrum-tooltip"),
+            html.index('data-audio-analysis-panel="stereo"'),
+        )
+        self.assertContains(response, 'role="tooltip"')
+        self.assertIsNotNone(
+            re.search(
+                r'class="visually-hidden"[^>]*data-spectrum-readout',
+                html,
+            )
+        )
+        self.assertNotContains(
+            response, "audio-analysis__spectrum-readout"
+        )
+        self.assertNotContains(response, "Hover a band for details")
+        self.assertNotContains(response, "band list below")
         # Below the player (#94, #76): the analysis section and the
         # toggles/panels inside it render after the player in source
         # order, so the trigger row stays compact. data-player-toggle
