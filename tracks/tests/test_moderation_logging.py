@@ -3,8 +3,21 @@ from io import StringIO
 from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
+from openai.types.moderation import CategoryScores
 
 from ..forms import TrackUploadForm
+
+
+# Use the real SDK class here: category_scores is a pydantic model,
+# not a dict, and dict mocks hid the missing model_dump() call that
+# silently let every image pass on real API responses.
+def _category_scores(scores):
+    defaults = {
+        field.alias or name: 0.0
+        for name, field in CategoryScores.model_fields.items()
+    }
+    defaults.update(scores)
+    return CategoryScores(**defaults)
 
 
 # A Perspective failure should fail open, and the log must not carry the
@@ -60,7 +73,7 @@ class OpenAIImageModerationTests(SimpleTestCase):
         from ..services.moderation import scan_image_bytes
 
         result = mock.MagicMock()
-        result.results[0].category_scores = scores
+        result.results[0].category_scores = _category_scores(scores)
         with mock.patch("tracks.services.moderation.OpenAI") as client:
             client.return_value.moderations.create.return_value = result
             outcome = scan_image_bytes(image_bytes)
@@ -91,13 +104,21 @@ class OpenAIImageModerationTests(SimpleTestCase):
                 self.assertFalse(failed)
 
     def test_allowed_below_thresholds(self):
+        # Slash-named categories sit just under their tier thresholds
+        # but above the 0.80 default, so this also catches a parse
+        # that drops the aliases and mis-tiers them.
         scores = {
             "illicit": 0.98,
+            "illicit/violent": 0.98,
             "sexual": 0.84,
+            "sexual/minors": 0.84,
             "violence": 0.84,
+            "violence/graphic": 0.84,
             "hate": 0.84,
+            "hate/threatening": 0.84,
             "harassment": 0.79,
             "self-harm": 0.79,
+            "self-harm/intent": 0.79,
         }
         (allowed, _labels, failed), _client = self._scan(scores)
 
@@ -109,12 +130,13 @@ class OpenAIImageModerationTests(SimpleTestCase):
             {"sexual": 0.5, "harassment": 0.25}
         )
 
-        self.assertEqual(
-            labels,
-            [
-                {"Name": "sexual", "Confidence": 50.0},
-                {"Name": "harassment", "Confidence": 25.0},
-            ],
+        # The real SDK object carries every category, so look the
+        # two under test up by name rather than expecting only them.
+        by_name = {label["Name"]: label["Confidence"] for label in labels}
+        self.assertEqual(by_name["sexual"], 50.0)
+        self.assertEqual(by_name["harassment"], 25.0)
+        self.assertTrue(
+            all(set(label) == {"Name", "Confidence"} for label in labels)
         )
 
     def test_client_created_with_timeout_and_no_retries(self):
