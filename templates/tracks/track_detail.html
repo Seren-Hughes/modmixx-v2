@@ -171,14 +171,29 @@
                             </div>
                         </div>
                         <div class="audio-analysis__panel" data-audio-analysis-panel="eq">
-                            <!-- EQ energy by band (#76), computed lazily
-                                 by player.js from the decoded stream
-                                 audio on first toggle; hidden until then.
-                                 Detail page only, like the spectrogram. -->
+                            <!-- EQ energy by band (#76): a long-term
+                                 average spectrum analyser graph (#108)
+                                 drawn by player.js from the decoded
+                                 stream audio on first toggle, with the
+                                 seven-band figures kept as a list below
+                                 it (the screen-reader path; the graph is
+                                 an enhancement). Hidden until then;
+                                 detail page only, like the spectrogram. -->
                             <div class="audio-analysis__content"
                                  id="analysis-eq-{{ track.slug }}"
                                  data-player-analysis="eq"
                                  hidden>
+                                <div class="audio-analysis__spectrum"
+                                     data-analysis-spectrum
+                                     tabindex="0"
+                                     aria-label="Spectrum analyser graph. Use the arrow keys to inspect each band; the band list below gives the same figures as text.">
+                                    <canvas class="audio-analysis__spectrum-canvas"
+                                            data-analysis-spectrum-canvas
+                                            aria-hidden="true"></canvas>
+                                </div>
+                                <p class="audio-analysis__spectrum-readout"
+                                   data-spectrum-readout
+                                   aria-live="polite">Hover a band for details</p>
                                 <div data-analysis-body></div>
                             </div>
                         </div>
