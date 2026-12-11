@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import BooleanField, Count, Exists, OuterRef, Value
@@ -172,10 +173,17 @@ def login_redirect(request):
         return redirect("profile_setup")
 
 
-@login_required
 def profile(request, username):
-    """Display public profile view for any user."""
+    """Display a profile page.
+
+    Logged-in members reach every profile, as before. Anonymous
+    visitors only reach profiles the owner has made public; anyone
+    else is sent to login, which is what this page did for everyone
+    before public profiles existed.
+    """
     profile = get_object_or_404(Profile, username=username)
+    if not request.user.is_authenticated and not profile.is_public:
+        return redirect_to_login(request.get_full_path())
     # Same annotation as the feed (_approved_feed_qs): Exists, not a
     # join plus a per-track query, so the like buttons on this page
     # stay at a constant query count. Anonymous viewers always get
@@ -187,14 +195,22 @@ def profile(request, username):
         )
     else:
         liked_by_me = Value(False, output_field=BooleanField())
-    tracks_qs = (
-        Track.objects.filter(user=profile.user)
-        .annotate(
-            like_count=Count("likes", distinct=True),
-            liked_by_me=liked_by_me,
+    tracks_qs = Track.objects.filter(user=profile.user)
+    # Anonymous visitors on a public profile see only the tracks the
+    # owner also made public and that cleared moderation. A public
+    # pending track's page and stream deny them too (see
+    # track_detail), so listing it here would lead nowhere. The
+    # filter sits before pagination so the page count only counts
+    # tracks this viewer can actually open. Logged-in viewers keep
+    # the full listing.
+    if not request.user.is_authenticated:
+        tracks_qs = tracks_qs.filter(
+            is_public=True, moderation_status="APPROVED"
         )
-        .order_by("-created_at")
-    )
+    tracks_qs = tracks_qs.annotate(
+        like_count=Count("likes", distinct=True),
+        liked_by_me=liked_by_me,
+    ).order_by("-created_at")
 
     # Same page size as the feed, so a profile with many tracks does
     # not render them all at once. user_tracks stays in the context

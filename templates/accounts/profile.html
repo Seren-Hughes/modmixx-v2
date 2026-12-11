@@ -138,6 +138,7 @@
                                          profile.js intercepts it when JS
                                          is on. -->
                                     <div class="mt-2 d-flex gap-3 align-items-center">
+                                        {% if user.is_authenticated %}
                                         <form method="post"
                                               action="{% url 'track_like' track.slug %}"
                                               class="like-form d-inline"
@@ -157,6 +158,13 @@
                                                 <span class="visually-hidden" data-like-text>{% if track.liked_by_me %}Liked{% else %}Like{% endif %}</span>
                                             </button>
                                         </form>
+                                        {% else %}
+                                        {# Anonymous visitors can look but not like; the toggle endpoint is login-only. #}
+                                        <span class="text-muted" aria-label="{{ track.like_count }} likes">
+                                            <i class="fa fa-heart" aria-hidden="true"></i>
+                                            <span>{{ track.like_count }}</span>
+                                        </span>
+                                        {% endif %}
                                         <a href="{% url 'track_detail' track.slug %}#comments"
                                            class="btn btn-link text-decoration-none p-0 text-muted"
                                            aria-label="Comment on {{ track.title }}">
