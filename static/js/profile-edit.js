@@ -35,3 +35,12 @@ function connectGoogle() {
         }
       }, 1000);
     }
+
+// No page bindings to (re)bind after a PJAX swap (#84): the edit
+// form is a plain POST (full navigation) and the Google connect
+// button calls the global connectGoogle() above, which base.html
+// keeps loaded on every page. init() exists so player.js's rebind
+// can call every page registry uniformly; double-loading this file
+// (profile_edit.html's extra_js on top of base.html) only redefines
+// the same function.
+window.ModmixxProfileEdit = { init: function() {} };

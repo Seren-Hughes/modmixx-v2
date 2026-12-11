@@ -9,8 +9,19 @@
  * - File type validation and preview generation
  */
 
-document.addEventListener('DOMContentLoaded', function() {
-    const uploadModal = document.getElementById('uploadModal');
+// init(container) is called on DOMContentLoaded and after every PJAX
+// swap (#84; this script now loads on every page via base.html). It
+// no-ops when the page has no upload modal, and the dataset guard
+// stops a second init for the same modal node stacking listeners; a
+// swapped-in modal is a fresh node and binds normally.
+function init(container) {
+    const scope = container || document;
+    const uploadModal = scope === document
+        ? document.getElementById('uploadModal')
+        : (scope.id === 'uploadModal' ? scope
+            : (scope.querySelector ? scope.querySelector('#uploadModal') : null));
+    if (!uploadModal || uploadModal.dataset.uploadBound) return;
+    uploadModal.dataset.uploadBound = '1';
 
     // Reopen the modal after a failed upload so the validation errors show.
     if (uploadModal && uploadModal.dataset.showModal === 'true') {
@@ -146,8 +157,9 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Get all file drop zones
-    const dropZones = document.querySelectorAll('.upload-drop-zone');
+    // Get all file drop zones (scoped to this modal: the script is
+    // global now, but only the feed's modal has drop zones)
+    const dropZones = uploadModal.querySelectorAll('.upload-drop-zone');
 
     dropZones.forEach(dropZone => {
         const fileInput = dropZone.querySelector('input[type="file"]');
@@ -205,8 +217,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Clear validation errors when user types in text fields
-    const titleInput = document.querySelector('[name="title"]');
-    const descriptionInput = document.querySelector('[name="description"]');
+    const titleInput = uploadModal.querySelector('[name="title"]');
+    const descriptionInput = uploadModal.querySelector('[name="description"]');
     
     if (titleInput) {
         titleInput.addEventListener('input', function() {
@@ -219,4 +231,12 @@ document.addEventListener('DOMContentLoaded', function() {
             clearFieldErrors('description');
         });
     }
-});
+}
+
+window.ModmixxUpload = { init: init };
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { init(document); });
+} else {
+    init(document);
+}

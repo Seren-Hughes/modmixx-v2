@@ -37,16 +37,20 @@
 // Playback state (which track is playing) lives in player.js now; this
 // file has no audio state of its own.
 
-// Get initial pagination info from the HTML template
-const feedEl = document.getElementById('track-feed');
-let hasNext = feedEl?.dataset.hasNext === 'true';  // Are there more pages to load?
-let page = parseInt(feedEl?.dataset.nextPage || '2', 10);  // Next page number to fetch
+// Pagination state is (re)read from the #track-feed element by init()
+// below, not captured once at script load: PJAX navigation (#84)
+// swaps <main> in place, so navigating away and back must reset this
+// state from the new element rather than continuing a stale page count.
+let hasNext = false;  // Are there more pages to load?
+let page = 2;  // Next page number to fetch
 let loading = false; // Prevent multiple API calls at once
 let ioRef = null; // Reference to the IntersectionObserver (for cleanup)
+let scrollFallbackBound = false; // window scroll fallback, registered once
+let backToTopScrollBound = false; // back-to-top visibility, registered once
 
 // Keep track of which tracks already added to prevent duplicates
 // This fixes the bug where the same tracks appeared multiple times
-const seenSlugs = new Set();
+let seenSlugs = new Set();
 
 // -------------------- Helper functions --------------------
 
@@ -105,25 +109,43 @@ function updateLikeButton(form, data) {
 // Like buttons are plain POST forms, so they work without JS. With
 // JS on, intercept the submit (delegated, so cards loaded by
 // infinite scroll are covered too) and let the server toggle.
-document.addEventListener('submit', function(e) {
-  const form = e.target;
-  if (!form.classList || !form.classList.contains('like-form')) return;
-  e.preventDefault();
-  fetch(form.action, {
-    method: 'POST',
-    headers: {
-      'X-CSRFToken': getCsrfToken(form),
-      'X-Requested-With': 'XMLHttpRequest'
-    },
-    body: new URLSearchParams()
-  })
-    .then(response => {
-      if (!response.ok) throw new Error('Network error');
-      return response.json();
+// Registered once for the document's lifetime (#84): this script now
+// loads on every page, so the first handler to claim a form wins --
+// dataset.ajaxHandled is set before the fetch and checked by the
+// other like handlers (profile.js/comments.js), and the detail
+// page's btn-danger-style button is left to comments.js, whose
+// update swaps button styles instead of text colours.
+function registerLikeHandlerOnce() {
+  if (document.documentElement.dataset.feedLikeBound) return;
+  document.documentElement.dataset.feedLikeBound = '1';
+  document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (!form.classList || !form.classList.contains('like-form')) return;
+    if (form.dataset.ajaxHandled) return;
+    const button = form.querySelector('[data-like-toggle]');
+    if (button && (button.classList.contains('btn-danger') || button.classList.contains('btn-outline-danger'))) return;
+    form.dataset.ajaxHandled = '1';
+    e.preventDefault();
+    fetch(form.action, {
+      method: 'POST',
+      headers: {
+        'X-CSRFToken': getCsrfToken(form),
+        'X-Requested-With': 'XMLHttpRequest'
+      },
+      body: new URLSearchParams()
     })
-    .then(data => updateLikeButton(form, data))
-    .catch(error => console.error('Error:', error));
-});
+      .then(response => {
+        if (!response.ok) throw new Error('Network error');
+        return response.json();
+      })
+      .then(data => updateLikeButton(form, data))
+      .catch(error => {
+        delete form.dataset.ajaxHandled;
+        console.error('Error:', error);
+      });
+  });
+}
+registerLikeHandlerOnce();
 
 /**
  * Build the user avatar HTML (profile pic or initial badge)
@@ -160,10 +182,6 @@ function buildCard(t) {
   // t.comment_count (from API) not t.visible_comment_count!
   const commentCount = t.comment_count || 0;
   const commentText = (commentCount === 0) ? 'No comments yet' : (commentCount === 1) ? '1 comment' : `${commentCount} comments`;
-
-  // Cached API responses from before audio_mime_type existed have no
-  // type to offer, so fall back to mp3 there instead of an empty type.
-  const audioMimeType = t.audio_mime_type || 'audio/mpeg';
 
   const feedbackBadge = t.feedback_wanted
     ? '<p class="mb-2"><span class="badge bg-primary">Feedback wanted</span></p>'
@@ -207,13 +225,7 @@ function buildCard(t) {
               <!-- The stream URL is the same-origin proxy path for this slug
                    (track_audio_stream in tracks/urls.py); the waveform
                    cannot fetch the S3 media URL directly -- no CORS. -->
-              <div class="audio-player" data-audio-player data-track-slug="${t.slug}" data-track-title="${escapeHtml(t.title)}" data-audio-stream-url="/tracks/api/${encodeURIComponent(t.slug)}/audio-stream/">
-                <audio preload="metadata" class="w-100" data-audio-element
-                       data-track-slug="${t.slug}"
-                       aria-label="Audio for ${escapeHtml(t.title)} by ${escapeHtml(t.profile.display_name)}">
-                  <source src="${t.audio_url}" type="${audioMimeType}">
-                  Your browser does not support the audio element.
-                </audio>
+              <div class="audio-player" data-audio-player data-player-slug="${t.slug}" data-track-title="${escapeHtml(t.title)}" data-track-artist="${escapeHtml(t.profile.display_name)}" data-audio-src="${escapeHtml(t.audio_url)}" data-track-artwork="${escapeHtml(t.image_url || '')}" data-audio-stream-url="/tracks/api/${encodeURIComponent(t.slug)}/audio-stream/">
                 <div class="audio-player__waveform" data-player-waveform hidden>
                   <canvas class="audio-player__waveform-canvas" data-player-waveform-canvas aria-hidden="true"></canvas>
                 </div>
@@ -223,20 +235,8 @@ function buildCard(t) {
                     <span aria-hidden="true"><i class="fa fa-play audio-player__icon--play"></i><i class="fa fa-pause audio-player__icon--pause"></i></span>
                     <span class="visually-hidden" data-player-toggle-label>Play</span>
                   </button>
-                  <span class="audio-player__time" data-player-elapsed aria-hidden="true">0:00</span>
-                  <input type="range" class="audio-player__seek" data-player-seek min="0" max="100" value="0" step="0.1"
-                         aria-label="Seek through ${escapeHtml(t.title)}">
-                  <span class="audio-player__time" data-player-remaining aria-hidden="true">-0:00</span>
-                  <button type="button" class="audio-player__mute" data-player-mute
-                          aria-label="Mute ${escapeHtml(t.title)}" aria-pressed="false">
-                    <span aria-hidden="true"><i class="fa fa-volume-high audio-player__icon--sound"></i><i class="fa fa-volume-xmark audio-player__icon--muted"></i></span>
-                    <span class="visually-hidden">Mute</span>
-                  </button>
-                  <input type="range" class="audio-player__volume" data-player-volume min="0" max="1" step="0.05" value="1"
-                         aria-label="Volume for ${escapeHtml(t.title)}">
                   <span class="visually-hidden" data-player-announcer aria-live="polite" aria-atomic="true"></span>
                 </div>
-                <p class="audio-player__error" data-player-error role="alert" hidden></p>
               </div>
               <div class="mt-2 d-flex gap-3 align-items-center">
                 <form method="post" action="${likeUrl}" class="like-form d-inline" data-like-form>
@@ -346,27 +346,66 @@ async function loadMore() {
 }
 
 // -------------------- Page initialization --------------------
-document.addEventListener('DOMContentLoaded', () => {
+// init(container) is idempotent per feed element: player.js calls it
+// on DOMContentLoaded and again after every PJAX swap (#84). The
+// dataset.feedBound guard stops a second init for the same DOM node
+// from stacking observers; a swapped-in feed is a fresh node, so it
+// initialises (and resets pagination state) normally. Document-level
+// listeners that must survive swaps (scroll fallback, back-to-top
+// visibility) are registered once and always act on the current
+// #track-feed/#backToTop in the document.
+function feedScope(container) {
+  return container || document;
+}
+
+function findFeedEl(container) {
+  const scope = feedScope(container);
+  if (scope === document) return document.getElementById('track-feed');
+  if (scope.id === 'track-feed') return scope;
+  return scope.querySelector ? scope.querySelector('#track-feed') : null;
+}
+
+function init(container) {
+  const feedEl = findFeedEl(container);
+  if (!feedEl || feedEl.dataset.feedBound) return;
+  feedEl.dataset.feedBound = '1';
+
+  // Reset pagination from this element (see the state note at the top).
+  hasNext = feedEl.dataset.hasNext === 'true';
+  page = parseInt(feedEl.dataset.nextPage || '2', 10);
+  loading = false;
+  seenSlugs = new Set();
+
   // Find all tracks that were rendered by Django (server-side) and remember their slugs
   // This prevents adding duplicates of tracks that are already on the page
-  document.querySelectorAll('.card[data-track-slug]').forEach(el => {
+  feedEl.querySelectorAll('.card[data-track-slug]').forEach(el => {
     const slug = el.dataset.trackSlug;
     if (slug) seenSlugs.add(slug);
   });
 
-  // Server-rendered tracks are bound by player.js on DOMContentLoaded;
-  // only dynamically loaded cards need the call in loadMore() above.
+  // Server-rendered tracks are bound by player.js; only dynamically
+  // loaded cards need the call in loadMore() above. Binding here too
+  // is harmless (bindPlayers skips bound roots) and covers PJAX swaps
+  // where this init runs after player.js's own rebind.
+  window.ModmixxPlayer?.bindPlayers(feedEl);
+
+  if (ioRef) {
+    ioRef.disconnect();
+    ioRef = null;
+  }
 
   // Set up infinite scroll (only if there are more pages to load)
-  const sentinel = document.getElementById('feed-sentinel');
-  if (hasNext && 'IntersectionObserver' in window && sentinel) {
-    // Load more when the sentinel comes into view 
+  const sentinel = feedEl.parentNode ? feedEl.parentNode.querySelector('#feed-sentinel') : null;
+  const sentinelEl = sentinel || document.getElementById('feed-sentinel');
+  if (hasNext && 'IntersectionObserver' in window && sentinelEl) {
+    // Load more when the sentinel comes into view
     ioRef = new IntersectionObserver(
       entries => entries.forEach(entry => { if (entry.isIntersecting) loadMore(); }),
       { rootMargin: '200px' }  // Start loading 200px before sentinel is visible
     );
-    ioRef.observe(sentinel);
-  } else if (hasNext) {
+    ioRef.observe(sentinelEl);
+  } else if (hasNext && !scrollFallbackBound) {
+    scrollFallbackBound = true;
     // Fallback for older browsers: load more when scrolled near bottom
     let scrollTimeout = null;
     window.addEventListener('scroll', () => {
@@ -379,23 +418,41 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Back to top visibility + behaviour
+  // Back to top visibility + behaviour. The scroll listener is
+  // registered once and looks the button up live, because PJAX swaps
+  // replace it; the click handler binds per button via data-bound.
+  if (!backToTopScrollBound) {
+    backToTopScrollBound = true;
+    window.addEventListener('scroll', () => {
+      const backToTop = document.getElementById('backToTop');
+      if (!backToTop) return;
+      backToTop.style.display = window.scrollY > 600 ? 'block' : 'none';
+    });
+  }
   const backToTop = document.getElementById('backToTop');
-  window.addEventListener('scroll', () => {
-    if (!backToTop) return;
-    backToTop.style.display = window.scrollY > 600 ? 'block' : 'none';
-  });
-  backToTop?.addEventListener('click', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
+  if (backToTop && !backToTop.dataset.bound) {
+    backToTop.dataset.bound = '1';
+    backToTop.addEventListener('click', () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
 
-  // Show upload modal if ?share=1 is in the URL
+  // Show upload modal if ?share=1 is in the URL (also after a PJAX
+  // navigation to /?share=1, e.g. from the profile page).
   const params = new URLSearchParams(window.location.search);
   if (params.get('share') === '1') {
     const modal = document.getElementById('uploadModal');
     if (modal && window.bootstrap?.Modal) new bootstrap.Modal(modal).show();
   }
-});
+}
+
+window.ModmixxFeed = { init: init };
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => init(document));
+} else {
+  init(document);
+}
 
 // Audio playback (including "only one track at a time") is handled by
 // player.js, loaded before this file. The AudioManager that used to live
