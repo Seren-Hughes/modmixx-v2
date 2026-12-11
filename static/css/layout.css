@@ -8,6 +8,11 @@ nav.navbar {
     background-clip: padding-box;
 }
 
+/* Current nav page in the brand link colour instead of plain black */
+nav.navbar .navbar-nav .nav-link[aria-current="page"] {
+    color: var(--color-link);
+}
+
 /* Prevent horizontal scroll caused by hero section */
 body {
     overflow-x: hidden;

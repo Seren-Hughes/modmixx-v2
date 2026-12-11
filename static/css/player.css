@@ -131,7 +131,7 @@
 .audio-player__spectrogram-toggle:focus-visible,
 .audio-player__seek:focus-visible,
 .audio-player__volume:focus-visible {
-    outline: 3px solid var(--color-primary-blue);
+    outline: 3px solid var(--color-link);
     outline-offset: 2px;
 }
 
