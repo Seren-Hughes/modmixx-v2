@@ -1,8 +1,9 @@
-/* Buttons and interactive components. Filled buttons use the
-   burnt-orange link tones so white text passes WCAG AA; the brighter
-   orange/pink gradient was about 3.1-3.9:1. */
+/* Buttons and interactive components. Filled buttons use the original
+   brand orange -> pink gradient (#89, restored after the burnt-orange
+   tones read as off-brand); text links use the deep pink in
+   variables.css instead, where small text needs the contrast. */
 .btn-primary {
-    background: linear-gradient(90deg, var(--color-link), var(--color-link-hover));
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
     border: none;
     color: #fff;
     font-weight: 700;
@@ -11,7 +12,7 @@
 }
 
 .btn-primary:hover, .btn-primary:focus {
-    background: linear-gradient(90deg, var(--color-link-hover), var(--color-link));
+    background: linear-gradient(90deg, var(--color-primary-pink), var(--color-primary-orange));
     color: #fff;
     box-shadow: 0 4px 16px rgba(248,33,112,0.16);
 }
@@ -118,7 +119,7 @@
 
 /* Main submit button for auth forms */
 .auth-submit-btn {
-    background: linear-gradient(90deg, var(--color-link), var(--color-link-hover));
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
     color: #fff;
     border: none;
     border-radius: var(--border-radius-md);
@@ -136,7 +137,7 @@
 }
 
 .auth-submit-btn:hover {
-    background: linear-gradient(90deg, var(--color-link-hover), var(--color-link));
+    background: linear-gradient(90deg, var(--color-primary-pink), var(--color-primary-orange));
     box-shadow: 0 4px 16px rgba(248,33,112,0.16);
 }
 
@@ -204,7 +205,7 @@
 
 /* Continue/Connect button for social auth popups */
 .continue-btn {
-    background: linear-gradient(90deg, var(--color-link), var(--color-link-hover));
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
     color: #fff;
     border: none;
     border-radius: var(--border-radius-md);
@@ -223,13 +224,13 @@
 }
 
 .continue-btn:hover {
-    background: linear-gradient(90deg, var(--color-link-hover), var(--color-link));
+    background: linear-gradient(90deg, var(--color-primary-pink), var(--color-primary-orange));
     box-shadow: 0 4px 16px rgba(248,33,112,0.16);
 }
 
 /* Popup close button */
 .close-btn {
-    background: linear-gradient(90deg, var(--color-link), var(--color-link-hover));
+    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
     color: #fff;
     border: none;
     border-radius: var(--border-radius-md);
@@ -246,7 +247,7 @@
 
 .close-btn:hover,
 .close-btn:focus {
-    background: linear-gradient(90deg, var(--color-link-hover), var(--color-link));
+    background: linear-gradient(90deg, var(--color-primary-pink), var(--color-primary-orange));
     color: #fff;
 }
 

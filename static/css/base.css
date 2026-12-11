@@ -42,12 +42,12 @@ p {
 .form-control:focus,
 .form-select:focus {
     border-color: var(--color-link);
-    box-shadow: 0 0 0 0.25rem rgba(184, 49, 0, 0.25);
+    box-shadow: 0 0 0 0.25rem rgba(194, 24, 91, 0.25);
 }
 
 .form-check-input:focus {
     border-color: var(--color-link);
-    box-shadow: 0 0 0 0.25rem rgba(184, 49, 0, 0.25);
+    box-shadow: 0 0 0 0.25rem rgba(194, 24, 91, 0.25);
 }
 
 .form-check-input:checked {
