@@ -22,6 +22,8 @@ class Track(models.Model):
             entered for, if any.
         feedback_wanted (bool): Whether the uploader is asking other
             members for constructive feedback on this track.
+        is_public (bool): Whether anonymous visitors with the link
+            may open this track once it is approved.
         created_at (DateTimeField): Timestamp when the track was created.
         updated_at (DateTimeField): Timestamp when the track was last updated.
     Methods:
@@ -64,6 +66,13 @@ class Track(models.Model):
     # one "Feedback Wanted" checkbox, and the feed only ever needs to
     # separate tracks asking for feedback from those that are not.
     feedback_wanted = models.BooleanField(default=False)
+
+    # Off by default for the same reason profiles are: tracks have
+    # always been members-only here, so a track only opens to
+    # anonymous visitors once its owner ticks the public box.
+    # Moderation still gates them -- a public track that is pending
+    # or rejected stays hidden from anonymous visitors.
+    is_public = models.BooleanField(default=False)
 
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)

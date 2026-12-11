@@ -87,7 +87,10 @@
                     </div>
                 </div>
             </div>
-            <!-- Reply button (for all users) -->
+            <!-- Reply button (signed-in users only: the reply form
+                 posts to a login-required endpoint, so anonymous
+                 visitors on a public track get read-only comments) -->
+            {% if user.is_authenticated %}
             <div class="mt-1">
                 <button class="btn btn-sm btn-link reply-btn" data-parent-id="{{ comment.id }}">
                     <i class="fa fa-reply me-1"></i>Reply
@@ -104,6 +107,7 @@
                     <button type="submit" class="btn btn-primary btn-sm">Post Reply</button>
                 </form>
             </div>
+            {% endif %}
         {% endif %}
         <!-- Render replies recursively, even if parent is deleted -->
         {% for reply in comment.replies.all %}
