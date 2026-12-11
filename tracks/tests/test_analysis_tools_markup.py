@@ -193,8 +193,9 @@ class AnalysisToolsMarkupTests(TestCase):
         )
         # Below the player (#94, #76): the analysis section and the
         # toggles/panels inside it render after the player in source
-        # order, so the trigger row stays compact. data-player-toggle is the detail page's
-        # play trigger (see test_spectrogram_markup.py).
+        # order, so the trigger row stays compact. data-player-toggle
+        # is the detail page's play trigger (see
+        # test_spectrogram_markup.py).
         self.assertContains(response, "data-audio-analysis")
         controls_index = html.index("data-player-toggle")
         for hook in (
