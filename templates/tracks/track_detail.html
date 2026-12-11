@@ -224,23 +224,30 @@
                             </div>
                         </div>
                         <div class="audio-analysis__panel" data-audio-analysis-panel="loudness">
-                            <!-- Loudness/headroom (#76): a horizontal
-                                 meter (#109; RMS fill, peak marker and
-                                 the headroom segment up to 0dB on a
-                                 -48..0dB scale) plus the numeric
+                            <!-- Loudness/headroom (#76): a
+                                 loudness-over-time strip (#116) above a
+                                 horizontal meter (#109; RMS fill, peak
+                                 marker and the headroom segment up to
+                                 0dB on a -48..0dB scale) plus the numeric
                                  levels, computed lazily by player.js
                                  from the decoded audio on first toggle;
                                  hidden until then. Detail page only.
                                  The RMS figure is a plain average
                                  level, not a streaming LUFS
                                  measurement (see note). player.js
-                                 fills the meter widths and values;
-                                 the skeleton below is its static
-                                 starting state. -->
+                                 fills the meter widths and values and
+                                 draws the timeline; the skeleton below
+                                 is its static starting state. -->
                             <div class="audio-analysis__content"
                                  id="analysis-loudness-{{ track.slug }}"
                                  data-player-analysis="loudness"
                                  hidden>
+                                <div class="audio-analysis__loudness-timeline"
+                                     data-loudness-timeline>
+                                    <canvas class="audio-analysis__loudness-timeline-canvas"
+                                            data-loudness-timeline-canvas
+                                            aria-hidden="true"></canvas>
+                                </div>
                                 <div class="audio-analysis__meter" data-loudness-meter>
                                     <div class="audio-analysis__meter-track"
                                          role="meter"

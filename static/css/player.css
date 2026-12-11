@@ -369,12 +369,36 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Loudness-over-time strip (#116): canvas above the horizontal
+   meters, dark plum plot like the spectrogram/EQ graphs with a
+   pale time-label strip painted by player.js (see
+   drawLoudnessTimeline). Height is fixed here; the canvas fills it. */
+.audio-analysis__loudness-timeline {
+    height: 72px;
+    margin-bottom: var(--spacing-xs);
+    background: #211b24;
+    border-radius: var(--border-radius-md);
+    overflow: hidden;
+}
+
+.audio-analysis__loudness-timeline[hidden] {
+    display: none;
+}
+
+.audio-analysis__loudness-timeline-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
 /* Horizontal loudness meter (#109): one track on a -48..0dB scale.
    The fill's width, the peak marker's position and the headroom
    segment are set inline by player.js from loudnessMeterFractions()
    (see player.js for why the scale is linear in dB); the muted
    hatched segment stays distinct from the empty track between the
-   fill and the peak so "headroom" never reads as signal. */
+   fill and the peak so "headroom" never reads as signal. The fill
+   gradient walks the shared ramp's raspberry -> coral stops
+   (#117, matching ANALYSIS_BRAND_STOPS in player.js). */
 .audio-analysis__meter {
     margin-bottom: var(--spacing-xs);
 }

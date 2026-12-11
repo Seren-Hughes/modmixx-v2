@@ -757,6 +757,62 @@
     };
   }
 
+  // Loudness over time (#116): per-segment RMS/peak (in dBFS) across
+  // the track timeline, from a mono mixdown so a hard-panned passage
+  // still shows at its moment. WHY ~120 columns from 0.25s windows:
+  // the graph is read at panel width, so more columns than pixels
+  // would just alias, while 0.25s is short enough that a quiet
+  // intro or a loud chorus still reads as its own block; the count
+  // caps at 120 for long tracks (windows widen) and a short track
+  // gets fewer, wider windows rather than hundreds of noisy ones.
+  // Accepts an AudioBuffer(-like) or channel arrays like the other
+  // newer helpers; the browser feeds the retained decoded buffer.
+  // Silent segments report null levels (the same convention as
+  // analyseLoudness' silent result) and the renderer draws them at
+  // the -48dB floor.
+  const LOUDNESS_TIMELINE_MAX_SEGMENTS = 120;
+  const LOUDNESS_TIMELINE_WINDOW_SECONDS = 0.25;
+
+  function loudnessTimeline(source, sampleRateArg) {
+    const channels = channelsFromSource(source);
+    const sampleRate = sampleRateArg > 0 ? sampleRateArg : (source && source.sampleRate) || 0;
+    if (!channels.length || !(sampleRate > 0)) return [];
+    const mono = monoMixdown(channels);
+    const length = mono.length;
+    if (!length) return [];
+    const duration = length / sampleRate;
+    const segmentCount = Math.max(
+      1,
+      Math.min(
+        LOUDNESS_TIMELINE_MAX_SEGMENTS,
+        Math.ceil(duration / LOUDNESS_TIMELINE_WINDOW_SECONDS)
+      )
+    );
+    const samplesPerSegment = Math.ceil(length / segmentCount);
+    const segments = [];
+    for (let segment = 0; segment < segmentCount; segment++) {
+      const startSample = segment * samplesPerSegment;
+      if (startSample >= length) break;
+      const endSample = Math.min(startSample + samplesPerSegment, length);
+      let peak = 0;
+      let sumSq = 0;
+      for (let i = startSample; i < endSample; i++) {
+        const value = mono[i];
+        const magnitude = Math.abs(value);
+        if (magnitude > peak) peak = magnitude;
+        sumSq += value * value;
+      }
+      const count = endSample - startSample;
+      const rms = count ? Math.sqrt(sumSq / count) : 0;
+      segments.push({
+        startSeconds: startSample / sampleRate,
+        rmsDb: rms > 0 ? 20 * Math.log10(rms) : null,
+        peakDb: peak > 0 ? 20 * Math.log10(peak) : null
+      });
+    }
+    return segments;
+  }
+
   // Reduce a decoded buffer to one palette index (0..255) per
   // (column, band) cell for the whole track. Columns are time: column
   // i starts at i*hop samples, and hop grows with track length so a
@@ -1223,8 +1279,10 @@
           analysisPanels[kind].stereoResizeObserver = null;
         }
         if (kind === 'loudness') {
-          // Meter skeleton (#109): static track/scale/labels in the
-          // panel; the renderer only fills widths and values in.
+          // Meter skeleton (#109) plus the loudness-over-time strip
+          // (#116): static track/scale/labels and canvas in the
+          // panel; the renderer only fills widths, values and the
+          // timeline in.
           analysisPanels[kind].meterWrap = panel.querySelector('[data-loudness-meter]');
           analysisPanels[kind].meterTrack = panel.querySelector('[data-loudness-meter-track]');
           analysisPanels[kind].meterFill = panel.querySelector('[data-loudness-meter-fill]');
@@ -1232,6 +1290,13 @@
           analysisPanels[kind].meterHeadroom = panel.querySelector('[data-loudness-meter-headroom]');
           analysisPanels[kind].meterPeakLabel = panel.querySelector('[data-loudness-meter-peak-label]');
           analysisPanels[kind].meterHeadroomLabel = panel.querySelector('[data-loudness-meter-headroom-label]');
+          analysisPanels[kind].timelineWrap = panel.querySelector('[data-loudness-timeline]');
+          analysisPanels[kind].timelineCanvas = panel.querySelector('[data-loudness-timeline-canvas]');
+          analysisPanels[kind].timelineSegments = null;
+          analysisPanels[kind].timelineDuration = 0;
+          analysisPanels[kind].timelineLabelColor = '#24343c';
+          analysisPanels[kind].timelinePlayheadColor = '#F82170';
+          analysisPanels[kind].timelineResizeObserver = null;
         }
       }
     });
@@ -1939,6 +2004,103 @@
       }
     }
 
+    // Loudness over time (#116): the per-segment RMS strip above the
+    // horizontal meters, so quiet and loud sections are visible at a
+    // glance against the track timeline. Area fill is the shared
+    // ramp's muted raspberry with a coral peak tick per segment
+    // (#117); the playhead follows the pinned element on the same
+    // timeupdate path as the waveform/spectrogram (see syncTimes).
+    // Levels map -48dB (bottom) to 0dB (top), the meter scale below,
+    // so the strip and the meters agree on where a level sits;
+    // silent segments (null) sit on the floor.
+    const LOUDNESS_TIMELINE_AXIS_BOTTOM = 18;
+    const LOUDNESS_TIMELINE_AXIS_TOP = 6;
+    const LOUDNESS_TIMELINE_AXIS_SIDE = 6;
+
+    function loudnessDbFraction(db) {
+      if (typeof db !== 'number' || !window.Number.isFinite(db)) return 0;
+      const value = (db - LOUDNESS_METER_FLOOR_DB) / -LOUDNESS_METER_FLOOR_DB;
+      return Math.min(1, Math.max(0, value));
+    }
+
+    function drawLoudnessTimeline(entry) {
+      if (!entry || !entry.timelineCanvas || !entry.timelineSegments || !entry.timelineSegments.length) return;
+      if (!entry.enabled) return;
+      const sized = fitAnalysisCanvas(entry.timelineCanvas);
+      if (!sized) return;
+      const ctx = sized.ctx;
+      const width = sized.width;
+      const height = sized.height;
+      const plotLeft = LOUDNESS_TIMELINE_AXIS_SIDE;
+      const plotTop = LOUDNESS_TIMELINE_AXIS_TOP;
+      const plotWidth = Math.max(1, width - plotLeft - LOUDNESS_TIMELINE_AXIS_SIDE);
+      const plotHeight = Math.max(1, height - plotTop - LOUDNESS_TIMELINE_AXIS_BOTTOM);
+      const plotRight = plotLeft + plotWidth;
+      const plotBottom = plotTop + plotHeight;
+      const duration = entry.timelineDuration || 0;
+      const segments = entry.timelineSegments;
+      ctx.fillStyle = SPECTROGRAM_BACKGROUND;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, plotBottom, width, height - plotBottom);
+      function yForDb(db) {
+        return plotBottom - loudnessDbFraction(db) * plotHeight;
+      }
+      const slot = plotWidth / segments.length;
+      // RMS area: one step per segment, filled to the plot floor.
+      ctx.beginPath();
+      segments.forEach(function(segment, index) {
+        const x = plotLeft + index * slot;
+        const y = yForDb(segment.rmsDb);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+        ctx.lineTo(x + slot, y);
+      });
+      ctx.lineTo(plotRight, plotBottom);
+      ctx.lineTo(plotLeft, plotBottom);
+      ctx.closePath();
+      ctx.fillStyle = brandColor(0.45, 0.9);
+      ctx.fill();
+      // Peak ticks: a short coral stroke at each segment's peak, so
+      // transients that RMS averaging hides still show on the strip.
+      ctx.strokeStyle = brandColor(0.82);
+      ctx.lineWidth = 2;
+      segments.forEach(function(segment, index) {
+        if (segment.peakDb === null || segment.peakDb === undefined) return;
+        const x = plotLeft + index * slot + slot / 2;
+        const y = yForDb(segment.peakDb);
+        ctx.beginPath();
+        ctx.moveTo(x, y - 2);
+        ctx.lineTo(x, Math.min(y + 2, plotBottom));
+        ctx.stroke();
+      });
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plotLeft, plotTop + 0.5);
+      ctx.lineTo(plotRight, plotTop + 0.5);
+      ctx.stroke();
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = entry.timelineLabelColor || '#24343c';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left';
+      ctx.fillText(formatTime(0), plotLeft, plotBottom + LOUDNESS_TIMELINE_AXIS_BOTTOM / 2);
+      ctx.textAlign = 'center';
+      ctx.fillText(formatTime(duration / 2), plotLeft + plotWidth / 2, plotBottom + LOUDNESS_TIMELINE_AXIS_BOTTOM / 2);
+      ctx.textAlign = 'right';
+      ctx.fillText(formatTime(duration), plotRight, plotBottom + LOUDNESS_TIMELINE_AXIS_BOTTOM / 2);
+      // Playhead: only this track's strip follows the pinned element;
+      // another track's strip keeps progress at zero (see
+      // drawSpectrogram for the same rule).
+      let progress = 0;
+      if (isCurrentSlug(slug) && audio && window.Number.isFinite(audio.duration) && audio.duration > 0) {
+        progress = (audio.currentTime || 0) / audio.duration;
+      }
+      const playedX = plotLeft + progress * plotWidth;
+      ctx.fillStyle = entry.timelinePlayheadColor || '#F82170';
+      ctx.fillRect(Math.min(Math.max(playedX - 1, plotLeft), plotRight - 2), plotTop, 2, plotHeight);
+    }
+
     // Loudness meter (#109): fill the static meter skeleton from
     // loudnessMeterFractions() -- RMS fill from the left, a peak
     // marker line, and the muted headroom segment from the peak to
@@ -1946,15 +2108,37 @@
     // aria-valuenow/valuetext, so the meter element itself (not just
     // the dl under it) announces the levels. The dl stays below as
     // the full numeric list.
-    function renderLoudnessAnalysis(result) {
+    function renderLoudnessAnalysis(result, timelineSegments, timelineDuration) {
       const entry = analysisPanels.loudness;
       if (!entry) return;
       if (result.silent) {
         if (entry.meterWrap) entry.meterWrap.hidden = true;
+        if (entry.timelineWrap) entry.timelineWrap.hidden = true;
+        entry.timelineSegments = null;
         renderAnalysisMessage(entry, result.tip);
         return;
       }
       if (entry.meterWrap) entry.meterWrap.hidden = false;
+      if (entry.timelineWrap) {
+        entry.timelineWrap.hidden = !(timelineSegments && timelineSegments.length);
+      }
+      entry.timelineSegments = timelineSegments && timelineSegments.length ? timelineSegments : null;
+      entry.timelineDuration = timelineDuration || 0;
+      const timelineSource = entry.timelineWrap || entry.meterWrap;
+      if (timelineSource) {
+        const styles = window.getComputedStyle(timelineSource);
+        entry.timelineLabelColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
+        entry.timelinePlayheadColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
+      }
+      if (entry.timelineSegments) {
+        drawLoudnessTimeline(entry);
+        if (entry.timelineWrap && !entry.timelineResizeObserver && 'ResizeObserver' in window) {
+          entry.timelineResizeObserver = new window.ResizeObserver(function() {
+            drawLoudnessTimeline(entry);
+          });
+          entry.timelineResizeObserver.observe(entry.timelineWrap);
+        }
+      }
       const fractions = loudnessMeterFractions(result.peakDb, result.rmsDb);
       if (entry.meterFill) entry.meterFill.style.width = `${fractions.rmsFraction * 100}%`;
       if (entry.meterPeak) entry.meterPeak.style.left = `${fractions.peakFraction * 100}%`;
@@ -2033,7 +2217,11 @@
         } else if (kind === 'stereo') {
           renderStereoAnalysis(analyseStereo(channels), channels);
         } else {
-          renderLoudnessAnalysis(analyseLoudness(channels));
+          renderLoudnessAnalysis(
+            analyseLoudness(channels),
+            loudnessTimeline(decoded.buffer),
+            decoded.buffer.duration || 0
+          );
         }
         entry.rendered = true;
         announce(announcer, `${label} on for ${title}`);
@@ -2070,6 +2258,11 @@
     function syncTimes() {
       drawWaveform();
       drawSpectrogram();
+      // The loudness timeline shares this timeupdate path (#116):
+      // its playhead moves with the pinned element, and the guard
+      // inside drawLoudnessTimeline keeps an unrendered/hidden
+      // panel from drawing.
+      if (analysisPanels.loudness) drawLoudnessTimeline(analysisPanels.loudness);
     }
 
     toggle.addEventListener('click', function() {
@@ -2475,7 +2668,8 @@
     analyseLoudness: analyseLoudness,
     analyseSpectrumBars: analyseSpectrumBars,
     stereoSnapshotPoints: stereoSnapshotPoints,
-    loudnessMeterFractions: loudnessMeterFractions
+    loudnessMeterFractions: loudnessMeterFractions,
+    loudnessTimeline: loudnessTimeline
   };
 
   bindPinnedControls();
