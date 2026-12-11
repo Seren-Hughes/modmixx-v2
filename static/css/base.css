@@ -32,6 +32,29 @@ p {
     color: var(--color-text);
 }
 
+/* Focus outline and form focus in the brand link colour, not Bootstrap
+   blue (Bootstrap hardcodes its form focus colours). */
+:focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: 2px;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--color-link);
+    box-shadow: 0 0 0 0.25rem rgba(184, 49, 0, 0.25);
+}
+
+.form-check-input:focus {
+    border-color: var(--color-link);
+    box-shadow: 0 0 0 0.25rem rgba(184, 49, 0, 0.25);
+}
+
+.form-check-input:checked {
+    background-color: var(--color-link);
+    border-color: var(--color-link);
+}
+
 /* Title with gradient text effect */
 .color-title {
     font-family: var(--font-accent);

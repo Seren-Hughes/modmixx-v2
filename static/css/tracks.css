@@ -117,7 +117,7 @@
 }
 
 .track-title a:hover {
-    color: #007bff;
+    color: var(--color-link);
 }
 
 .track-description {
@@ -163,7 +163,7 @@
 }
 
 .track-audio-section a:hover {
-    color: #007bff;
+    color: var(--color-link);
 }
 
 /* ===== Card Styles ===== */
@@ -222,9 +222,12 @@ body .feed-page,
 /* ===== COMMENTS ===== */
 
 /* Comment text is set with textContent after an edit, so line breaks in
-   it need CSS rather than <br> tags inserted as HTML. */
+   it need CSS rather than <br> tags inserted as HTML. The tighter
+   line-height keeps stacked comments compact without losing readability;
+   card padding/margins are reduced in the template. */
 .comment-content {
     white-space: pre-wrap;
+    line-height: 1.45;
 }
 
 /* --------------------------------------------------- */
