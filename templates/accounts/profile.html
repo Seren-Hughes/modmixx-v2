@@ -47,6 +47,15 @@
                     <a href="{% url 'profile_edit' %}"
                        class="btn btn-outline-primary btn-sm">Edit Profile</a>
                 </div>
+            {% elif user.is_authenticated %}
+                <div class="mt-3 mb-5">
+                    <form method="post" action="{% url 'messaging:start_conversation' profile.username %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-primary btn-sm">
+                            <i class="fa fa-envelope me-1"></i> Message
+                        </button>
+                    </form>
+                </div>
             {% endif %}
             <!-- Profile Picture Moderation Status Messages -->
             {% if is_owner and profile.moderation_status == "PENDING" %}
