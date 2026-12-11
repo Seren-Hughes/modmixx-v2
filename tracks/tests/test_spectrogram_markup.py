@@ -17,16 +17,18 @@ TEST_STORAGES = {
     },
 }
 
-# player.js enhances by these hooks: the spectrogram toggle in the
-# controls, its hidden canvas container, and the aria-controls pairing
-# between them. Since #75 the spectrogram is a detailed analysis view,
-# so only the track detail page renders it; feed cards (server-side
-# here, feed.js-built for infinite scroll) and profile players render
-# none of it, and player.js no-ops when the elements are absent. The
-# spectrogram itself is static since #74 (computed in player.js from
-# the decoded buffer, never by touching the <audio> element); the JS
-# is not exercised here (there is no JS test harness), so these tests
-# pin the markup contract it relies on.
+# player.js enhances by these hooks: the spectrogram toggle and its
+# hidden canvas container, paired by aria-controls, now in the
+# audio-analysis section below the player (#94) rather than inside
+# the controls row. Since #75 the spectrogram is a detailed analysis
+# view, so only the track detail page renders it; feed cards
+# (server-side here, feed.js-built for infinite scroll) and profile
+# players render none of it, and player.js no-ops when the elements
+# are absent. The spectrogram itself is static since #74 (computed
+# in player.js from the decoded buffer, never by touching the
+# <audio> element); the JS is not exercised here (there is no JS
+# test harness), so these tests pin the markup contract it relies on,
+# including the below-player placement.
 SPECTROGRAM_HOOKS = (
     "data-player-spectrogram-toggle",
     "data-player-spectrogram-canvas",
@@ -80,12 +82,52 @@ class SpectrogramMarkupTests(TestCase):
             response,
             f'id="spectrogram-{self.track.slug}"',
         )
+        # Below the player (#94): the analysis section (and the
+        # spectrogram toggle/graph inside it) renders after the
+        # player controls in source order, so the controls row stays
+        # compact and future analysis tools can join the section.
+        # data-player-seek is the seek slider inside the controls row.
+        self.assertContains(response, "data-audio-analysis")
+        html = response.content.decode()
+        controls_index = html.index("data-player-seek")
+        for hook in (
+            "data-audio-analysis",
+            "data-player-spectrogram-toggle",
+            "data-player-spectrogram-canvas",
+        ):
+            with self.subTest(hook=hook):
+                self.assertGreater(html.index(hook), controls_index)
+
+    def test_spectrogram_section_follows_player_controls(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse(
+                "track_detail", kwargs={"slug": self.track.slug}
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        controls_index = html.index("data-player-seek")
+        self.assertGreater(
+            html.index("data-audio-analysis"), controls_index
+        )
+        self.assertGreater(
+            html.index("data-player-spectrogram-toggle"),
+            controls_index,
+        )
+        self.assertGreater(
+            html.index("data-player-spectrogram-canvas"),
+            controls_index,
+        )
 
     def assert_no_spectrogram_markup(self, response):
         self.assertEqual(response.status_code, 200)
         for hook in SPECTROGRAM_HOOKS:
             with self.subTest(hook=hook):
                 self.assertNotContains(response, hook)
+        self.assertNotContains(response, "data-audio-analysis")
         self.assertNotContains(
             response, f'id="spectrogram-{self.track.slug}"'
         )

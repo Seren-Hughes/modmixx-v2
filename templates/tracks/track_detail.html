@@ -90,18 +90,6 @@
                                     data-player-waveform-canvas
                                     aria-hidden="true"></canvas>
                         </div>
-                        <!-- Static spectrogram drawn by player.js from the
-                             decoded stream audio above (see player.js);
-                             hidden until its toggle is pressed. Detail
-                             page only (#75). -->
-                        <div class="audio-player__spectrogram"
-                             id="spectrogram-{{ track.slug }}"
-                             data-player-spectrogram
-                             hidden>
-                            <canvas class="audio-player__spectrogram-canvas"
-                                    data-player-spectrogram-canvas
-                                    aria-hidden="true"></canvas>
-                        </div>
                         <div class="audio-player__controls">
                             <button type="button"
                                     class="audio-player__toggle"
@@ -143,6 +131,25 @@
                                    step="0.05"
                                    value="1"
                                    aria-label="Volume for {{ track.title }}">
+                            <span class="visually-hidden"
+                                  data-player-announcer
+                                  aria-live="polite"
+                                  aria-atomic="true"></span>
+                        </div>
+                        <p class="audio-player__error" data-player-error role="alert" hidden></p>
+                    </div>
+                    <!-- Audio analysis (#94): analysis tools sit below
+                         the player in their own section, not inside its
+                         controls row, so the spectrogram gets full width
+                         and future tools (#76) can add sibling panels
+                         here without restructuring the player. The
+                         spectrogram toggle and graph keep their
+                         player.js hooks and are paired by
+                         aria-controls/id (see bindPlayer in player.js)
+                         now that they live outside [data-audio-player]. -->
+                    <section class="audio-analysis mt-4" data-audio-analysis>
+                        <h2 class="h5 audio-analysis__title">Audio analysis</h2>
+                        <div class="audio-analysis__panel mt-2" data-audio-analysis-panel="spectrogram">
                             <button type="button"
                                     class="audio-player__spectrogram-toggle"
                                     data-player-spectrogram-toggle
@@ -152,13 +159,20 @@
                                 <span aria-hidden="true"><i class="fa fa-wave-square"></i></span>
                                 <span class="audio-player__spectrogram-label">Spectrogram</span>
                             </button>
-                            <span class="visually-hidden"
-                                  data-player-announcer
-                                  aria-live="polite"
-                                  aria-atomic="true"></span>
+                            <!-- Static spectrogram drawn by player.js from
+                                 the decoded stream audio (see player.js);
+                                 hidden until its toggle is pressed. Detail
+                                 page only (#75). -->
+                            <div class="audio-player__spectrogram"
+                                 id="spectrogram-{{ track.slug }}"
+                                 data-player-spectrogram
+                                 hidden>
+                                <canvas class="audio-player__spectrogram-canvas"
+                                        data-player-spectrogram-canvas
+                                        aria-hidden="true"></canvas>
+                            </div>
                         </div>
-                        <p class="audio-player__error" data-player-error role="alert" hidden></p>
-                    </div>
+                    </section>
                 </div>
                 <!-- Navigation and actions -->
                 <div class="d-flex gap-2 flex-wrap">

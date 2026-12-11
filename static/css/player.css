@@ -87,8 +87,8 @@
 }
 
 /* Pressed state for the spectrogram toggle (aria-pressed is set by
-   player.js); the visible label stays reachable on small screens,
-   where the controls wrap (see the narrow-screen block below). */
+   player.js); the toggle now sits in the audio-analysis section
+   below the player (#94), keeping its visible label there. */
 .audio-player__spectrogram-toggle[aria-pressed="true"] {
     background: var(--color-primary-pink);
     border-color: transparent;
@@ -178,16 +178,28 @@
     }
 }
 
+/* Audio analysis section below the player (detail page only, #94):
+   the spectrogram and future analysis tools (#76) live here as
+   sibling panels instead of crowding the controls row. The section
+   follows [data-audio-player] in the same wrapper, so the rule below
+   hides it whenever the player is unenhanced -- without JS the
+   spectrogram toggle would do nothing, just as the custom controls
+   stay hidden (see .audio-player:not(.is-enhanced) above). */
+.audio-player:not(.is-enhanced) ~ .audio-analysis {
+    display: none;
+}
+
 /* Spectrogram strip (track detail only, #75), drawn by player.js
    statically from the decoded audio for the whole track (#74).
    Hidden until its toggle is pressed; the dark background matches
    the low end of its colour map, so a still-decoding spectrogram
    reads as an empty strip rather than a flash of unpainted canvas.
-   Tall enough to read the frequency axis (#90): the canvas paints
-   its own axis labels in insets inside this box (see player.js). */
+   Tall enough to
+   read the frequency axis (#90): the canvas paints its own axis
+   labels in insets inside this box (see player.js). */
 .audio-player__spectrogram {
     height: 240px;
-    margin-bottom: var(--spacing-xs);
+    margin-top: var(--spacing-xs);
     background: #0b0618;
     border-radius: var(--border-radius-md);
     /* Clip the canvas (and its pale axis strips, #90) to the rounded
@@ -220,9 +232,10 @@
         flex-basis: 100%;
     }
 
-    /* Shorter spectrogram on small screens: it stays full-width and
-       its toggle wraps with the other controls, so the view is
-       reachable without pushing the seek slider off the card. */
+    /* Shorter spectrogram on small screens: it stays full-width in
+       its below-player section (#94), so reducing the height keeps
+       the graph reachable without pushing the seek slider off the
+       card. */
     .audio-player__spectrogram {
         height: 160px;
     }
