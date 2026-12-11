@@ -11,7 +11,17 @@
 // Uses event delegation and fetch API for edit/delete actions and updates DOM instantly
 // Toast notifications for user feedback and toxicity moderation with clear error messages
 
-document.addEventListener('DOMContentLoaded', function() {
+// Delegated handlers are registered once for the document's lifetime
+// (#84): this script now loads on every page via base.html and
+// player.js calls init() after every PJAX swap, so re-registering on
+// each init would double-post comments/likes. Delegation itself
+// needs no rebinding after a swap -- new comment markup bubbles to
+// the same document listeners. The dataset guard also survives this
+// script being executed twice (contact/profile-edit style duplicate
+// loads), unlike a JS variable, which a re-execution would reset.
+function registerDelegatedHandlersOnce() {
+    if (document.documentElement.dataset.commentsBound) return;
+    document.documentElement.dataset.commentsBound = '1';
 
     // Use event delegation for all comment actions - works for dynamically added comments too
     document.addEventListener('click', function(e) {
@@ -274,9 +284,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Like form on the track detail page: same plain POST form as
         // the feed, intercepted here so the count updates in place.
+        // Only the detail page's btn-danger/btn-outline-danger button
+        // is claimed here (#84): feed/profile buttons are in the
+        // text-danger style handled by feed.js/profile.js, and
+        // dataset.ajaxHandled stops a second claim if styles overlap.
         if (e.target.classList.contains('like-form')) {
-            e.preventDefault();
             const form = e.target;
+            if (form.dataset.ajaxHandled) return;
+            const likeButton = form.querySelector('[data-like-toggle]');
+            if (!likeButton || !(likeButton.classList.contains('btn-danger') || likeButton.classList.contains('btn-outline-danger'))) return;
+            form.dataset.ajaxHandled = '1';
+            e.preventDefault();
 
             fetch(form.action, {
                 method: 'POST',
@@ -291,7 +309,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return response.json();
             })
             .then(data => updateLikeToggle(form, data))
-            .catch(error => console.error('Error:', error));
+            .catch(error => { delete form.dataset.ajaxHandled; console.error('Error:', error); });
         }
 
         // Report form on the track detail page: submit without the
@@ -322,7 +340,19 @@ document.addEventListener('DOMContentLoaded', function() {
             .catch(error => console.error('Error:', error));
         }
     });
-});
+}
+
+function init() {
+    registerDelegatedHandlersOnce();
+}
+
+window.ModmixxComments = { init: init };
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { init(); });
+} else {
+    init();
+}
 
 // Toast notifications using Bootstrap classes - success messages in bottom right
 function showToast(message) {
