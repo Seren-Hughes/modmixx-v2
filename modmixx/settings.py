@@ -308,12 +308,20 @@ STORAGES = {
 # 'unsafe-inline' is needed for the style="" attributes used across the
 # templates and the onclick handlers in the socialaccount templates;
 # dropping it means moving that inline code out first. data: in img-src
-# is for the FileReader image preview in upload.js.
+# is for the FileReader image preview in upload.js. connect-src allows
+# cdn.jsdelivr.net for the Bootstrap sourcemap fetches browsers make
+# in devtools; that host is already trusted for script/style above.
 SECURE_CSP = {
     "default-src": ["'self'"],
     "base-uri": ["'self'"],
     "object-src": ["'none'"],
-    "form-action": ["'self'"],
+    # Chrome applies form-action to the redirect hop too: the Google
+    # login/connect forms POST same-origin to /google/login/, which
+    # 302s cross-origin to accounts.google.com. Firefox only checks
+    # the initial same-origin request. Without this host Chrome
+    # blocks the submit and the Google button looks dead. It is the
+    # only cross-origin form target, for the auth redirect only.
+    "form-action": ["'self'", "https://accounts.google.com"],
     "frame-ancestors": ["'none'"],
     "script-src": [
         "'self'",
@@ -346,6 +354,7 @@ SECURE_CSP = {
     ],
     "connect-src": [
         "'self'",
+        "https://cdn.jsdelivr.net",
         "https://kit.fontawesome.com",
         "https://ka-f.fontawesome.com",
         "https://www.google.com",

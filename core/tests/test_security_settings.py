@@ -17,6 +17,9 @@ class SecurityHeaderTests(TestCase):
         csp = response.headers["Content-Security-Policy"]
         self.assertIn("default-src 'self'", csp)
         self.assertIn("object-src 'none'", csp)
+        self.assertIn(
+            "form-action 'self' https://accounts.google.com", csp
+        )
         self.assertEqual(
             response.headers["X-Content-Type-Options"], "nosniff"
         )
@@ -75,7 +78,17 @@ class ProductionSecuritySettingsTests(TestCase):
         self.assertEqual(settings.SECURE_CSP["default-src"], ["'self'"])
         self.assertEqual(settings.SECURE_CSP["object-src"], ["'none'"])
         self.assertEqual(settings.SECURE_CSP["base-uri"], ["'self'"])
-        self.assertEqual(settings.SECURE_CSP["form-action"], ["'self'"])
+        # Chrome applies form-action to the OAuth redirect hop to
+        # accounts.google.com, so that host is allowed alongside
+        # 'self' and nothing else.
+        self.assertEqual(
+            settings.SECURE_CSP["form-action"],
+            ["'self'", "https://accounts.google.com"],
+        )
+        self.assertIn(
+            "https://cdn.jsdelivr.net",
+            settings.SECURE_CSP["connect-src"],
+        )
 
     def test_email_verification_and_logout_settings(self):
         self.assertEqual(settings.ACCOUNT_EMAIL_VERIFICATION, "optional")
