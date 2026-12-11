@@ -1,9 +1,11 @@
 /* player.css */
-/* Custom audio player controls (static/js/player.js). Markup lives in
-   the feed, track detail and profile templates under [data-audio-player]. */
+/* Custom audio player controls (static/js/player.js). The play buttons
+   in the feed, track detail and profile templates ([data-audio-player])
+   are triggers only: they load the track into the single pinned bar in
+   base.html (#84), which owns the seek/volume controls below. */
 
-/* Without JS the native <audio> controls stay visible and the custom
-   controls are hidden; player.js adds .is-enhanced to swap them. */
+/* Without JS the trigger controls stay hidden (there is no per-page
+   <audio> fallback any more); player.js adds .is-enhanced to show them. */
 .audio-player {
     width: 100%;
 }
@@ -224,12 +226,120 @@
     font-size: 0.9em;
 }
 
+/* Pinned now-playing bar (#84, markup in base.html): fixed to the bottom
+   of the viewport and hidden until player.js loads a track. The bar
+   reuses the trigger controls' classes above (toggle, seek, volume,
+   mute, times), so it inherits their sizing and focus styles; only the
+   bar layout and its meta/close pieces are new. */
+.pinned-player {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1030;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    flex-wrap: wrap;
+    padding: var(--spacing-xs) var(--spacing-sm);
+    background: var(--color-bg);
+    border-top: 1px solid #dee2e6;
+    box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.12);
+}
+
+.pinned-player[hidden] {
+    display: none;
+}
+
+/* player.js mirrors bar visibility onto <body> so page content (footer
+   included) is not hidden behind the fixed bar. */
+body.has-pinned-player {
+    padding-bottom: 6.5rem;
+}
+
+body.has-pinned-player #backToTop {
+    bottom: 7.5rem !important;
+}
+
+.pinned-player__artwork {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border-radius: var(--border-radius-sm);
+    object-fit: cover;
+}
+
+.pinned-player__artwork[hidden] {
+    display: none;
+}
+
+.pinned-player__meta {
+    flex: 0 1 220px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+}
+
+.pinned-player__title {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pinned-player__artist {
+    color: #666;
+    font-size: 0.9em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pinned-player__seek {
+    flex: 1 1 160px;
+}
+
+.pinned-player__close {
+    flex: 0 0 auto;
+    min-width: 40px;
+    min-height: 40px;
+    border: 1px solid #dee2e6;
+    border-radius: var(--border-radius-md);
+    background: #fff;
+    color: var(--color-text);
+    cursor: pointer;
+}
+
+.pinned-player__close:hover {
+    background: var(--color-accent-3);
+}
+
+.pinned-player__close:focus-visible {
+    outline: 3px solid var(--color-link);
+    outline-offset: 2px;
+}
+
+.pinned-player__error {
+    flex-basis: 100%;
+}
+
 /* Narrow screens: let the seek slider take a full row of its own so it
    stays a usable target, and shrink the volume slider to match. */
 @media (max-width: 576px) {
     .audio-player__seek {
         order: 10;
         flex-basis: 100%;
+    }
+
+    /* The pinned bar wraps to two rows here (seek on its own row), so
+       the body offset that clears it grows to match. */
+    body.has-pinned-player {
+        padding-bottom: 10.5rem;
+    }
+
+    body.has-pinned-player #backToTop {
+        bottom: 11.5rem !important;
     }
 
     /* Shorter spectrogram on small screens: it stays full-width in

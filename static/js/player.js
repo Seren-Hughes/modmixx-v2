@@ -1,14 +1,34 @@
 /*
-  Custom audio player, shared by the feed, track detail and profile pages.
+  Pinned audio player + partial navigation, shared by the whole site (#84).
 
-  - One controller (this file) binds every [data-audio-player] on the page,
-    so feed.js only has to call bindPlayers() for cards it appends later.
-  - Only one track plays at a time, whichever page surface started it.
-  - Without JS the controls stay hidden and the native <audio> controls
-    show instead; bindPlayer() adds .is-enhanced to swap them over.
-  - Screen readers hear play/pause/seek/volume changes via each player's
-    announcer, but never the running clock: timeupdate only moves the
-    visible times and the seek slider's aria-valuetext.
+  One <audio> element only:
+  - templates/base.html renders a single #pinned-player-audio inside the
+    pinned now-playing bar (fixed at the bottom, hidden until a track is
+    loaded). There are no per-card/per-page <audio> elements left: the
+    feed, track detail and profile templates render play triggers
+    ([data-audio-player] with slug/title/artist/src/stream-url data
+    attributes), and clicking one loads that track into the pinned
+    element (clicking the same slug again toggles pause). Single
+    playback is therefore structural -- one element cannot play two
+    tracks -- instead of the old per-root pauseOthers bookkeeping, and
+    there is no native-controls fallback: without JS the triggers stay
+    hidden and nothing plays, which matches #26, where the custom
+    controls had already replaced native ones on every surface anyway.
+  - The pinned events (play/pause/ended/error/timeupdate/...) are bound
+    once, on that one element, and update every bound root whose slug
+    matches the current track plus the pinned bar. Errors are reported
+    in the pinned bar only.
+  - Now-playing state is saved to localStorage (throttled on
+    timeupdate, and on pause/ended) and restored paused at the saved
+    position after a full reload or bookmark: browsers will not honour
+    autoplay after a reload without a fresh user gesture, so a paused
+    restore is the honest behaviour. The close button stops playback,
+    hides the bar and clears the saved state.
+
+  Partial navigation (PJAX-lite, below in this file) is what keeps that
+  element alive while moving around the site: same-origin GET link
+  clicks fetch the target page, swap #main-content, and rebind the page
+  scripts, so feed -> track detail never reloads the document.
 
   Web Audio / CORS note (checked against the live S3 bucket 2026-12-10):
   media is served from modmixx-v2-media.s3.eu-west-2.amazonaws.com with
@@ -16,8 +36,8 @@
   an Origin preflight with "CORS is not enabled for this bucket" and no
   Access-Control-Allow-Origin header. A MediaElementAudioSourceNode fed
   cross-origin media without CORS produces silence, so routing playback
-  through Web Audio would break every track. Playback is therefore driven
-  by the <audio> element itself, which needs no CORS headers.
+  through Web Audio would break every track. Playback is therefore
+  driven by the <audio> element itself, which needs no CORS headers.
 
   The waveform (#27) therefore does not decode the <audio> element's
   media at all: it fetches the same-origin stream endpoint
@@ -46,13 +66,13 @@
   the OfflineAudioContext above is only the decoder), and any
   spectrogram failure hides the canvas and leaves playback as it was,
   so a spectrogram starting or failing can never produce that error.
+  Waveform/spectrogram roots bind to the pinned element only while
+  their slug is the current track; waveform clicks then seek it (or
+  load that track at the clicked position when it is not current).
 */
+
 (function() {
   'use strict';
-
-  const boundPlayers = []; // { root, audio } for every enhanced player
-  let activeAudio = null; // the one audio element allowed to be playing
-
   // Decoded audio, cached by stream URL so each track is fetched and
   // decoded once per page: entries hold { buffer, peaks } (the peaks
   // for the waveform, the buffer retained -- see loadDecodedAudio --
@@ -148,21 +168,6 @@
     if (announcer) announcer.textContent = message;
   }
 
-  // Pause everything except the given element. Keeps the other tracks'
-  // position (the old feed player rewound them; pausing is enough to
-  // satisfy "only one track plays at a time" and loses nothing).
-  function pauseOthers(except) {
-    boundPlayers.forEach(function(player) {
-      if (player.audio !== except && !player.audio.paused) {
-        player.audio.pause();
-      }
-    });
-    // Native (unenhanced) players have no controls here, but if one is
-    // somehow playing it should not run alongside an enhanced one.
-    document.querySelectorAll('audio[data-audio-element]').forEach(function(audio) {
-      if (audio !== except && !audio.paused) audio.pause();
-    });
-  }
 
   // Reduce decoded audio to WAVEFORM_PEAKS bucket maxima (0..1), taking
   // the loudest sample across all channels in each bucket. A silent
@@ -385,32 +390,295 @@
     return promise;
   }
 
+  // --- Pinned playback (#84) -------------------------------------------
+  // One element (#pinned-player-audio in base.html) drives every trigger
+  // root and the pinned bar. boundPlayers holds one context per bound
+  // trigger root (for its waveform/spectrogram); contexts for roots a
+  // PJAX swap removed are pruned on the next sync.
+  const STORAGE_KEY = 'modmixx:pinned-player:v1';
+  const audio = document.getElementById('pinned-player-audio');
+  const pinnedBar = document.getElementById('pinned-player');
+  const boundPlayers = []; // { root, slug, syncToggle, syncTimes, ensureWaveform }
+  let currentTrack = null; // { slug, title, artist, src, streamUrl, artwork }
+  let pinnedSeeking = false;
+  let lastPersistAt = 0;
+  let pendingRestoreTime = null;
+  let pendingStartFraction = null;
+
+  const pinnedToggle = pinnedBar ? pinnedBar.querySelector('[data-pinned-toggle]') : null;
+  const pinnedToggleLabel = pinnedBar ? pinnedBar.querySelector('[data-pinned-toggle-label]') : null;
+  const pinnedSeek = pinnedBar ? pinnedBar.querySelector('[data-pinned-seek]') : null;
+  const pinnedElapsed = pinnedBar ? pinnedBar.querySelector('[data-pinned-elapsed]') : null;
+  const pinnedRemaining = pinnedBar ? pinnedBar.querySelector('[data-pinned-remaining]') : null;
+  const pinnedMute = pinnedBar ? pinnedBar.querySelector('[data-pinned-mute]') : null;
+  const pinnedVolume = pinnedBar ? pinnedBar.querySelector('[data-pinned-volume]') : null;
+  const pinnedClose = pinnedBar ? pinnedBar.querySelector('[data-pinned-close]') : null;
+  const pinnedTitleEl = pinnedBar ? pinnedBar.querySelector('[data-pinned-title]') : null;
+  const pinnedArtistEl = pinnedBar ? pinnedBar.querySelector('[data-pinned-artist]') : null;
+  const pinnedArtwork = pinnedBar ? pinnedBar.querySelector('[data-pinned-artwork]') : null;
+  const pinnedAnnouncer = pinnedBar ? pinnedBar.querySelector('[data-pinned-announcer]') : null;
+  const pinnedError = pinnedBar ? pinnedBar.querySelector('[data-pinned-error]') : null;
+
+  function isCurrentSlug(slug) {
+    return !!(currentTrack && slug && currentTrack.slug === slug);
+  }
+
+  function currentTitle() {
+    return (currentTrack && currentTrack.title) || 'current track';
+  }
+
+  function showPinnedBar() {
+    if (!pinnedBar) return;
+    pinnedBar.hidden = false;
+    pinnedBar.classList.add('is-visible');
+    document.body.classList.add('has-pinned-player');
+  }
+
+  function hidePinnedBar() {
+    if (!pinnedBar) return;
+    pinnedBar.hidden = true;
+    pinnedBar.classList.remove('is-visible');
+    document.body.classList.remove('has-pinned-player');
+  }
+
+  function showError() {
+    // Pinned bar only (#84): a failing track is announced where the
+    // controls are, not on whichever trigger root started it.
+    if (!currentTrack || !pinnedError) return;
+    pinnedError.textContent = 'This track could not be played. Your browser may not support the audio file.';
+    pinnedError.hidden = false;
+  }
+
+  function hideError() {
+    if (pinnedError) pinnedError.hidden = true;
+  }
+
+  function persistNow() {
+    if (!currentTrack) return;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        slug: currentTrack.slug,
+        title: currentTrack.title,
+        artist: currentTrack.artist || '',
+        src: currentTrack.src,
+        streamUrl: currentTrack.streamUrl || '',
+        artwork: currentTrack.artwork || '',
+        currentTime: audio ? (audio.currentTime || 0) : 0,
+        paused: !audio || audio.paused || audio.ended
+      }));
+    } catch {
+      // Storage can be unavailable (private mode, quota); persistence
+      // across reloads is a nicety, playback must not depend on it.
+    }
+  }
+
+  function persistThrottled() {
+    const now = Date.now();
+    if (now - lastPersistAt < 5000) return;
+    lastPersistAt = now;
+    persistNow();
+  }
+
+  function clearPersisted() {
+    lastPersistAt = 0;
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // See persistNow: storage may simply be unavailable.
+    }
+  }
+
+  function pruneBoundPlayers() {
+    for (let i = boundPlayers.length - 1; i >= 0; i--) {
+      if (!boundPlayers[i].root.isConnected) boundPlayers.splice(i, 1);
+    }
+  }
+
+  function syncPinnedToggle() {
+    if (!pinnedBar || !pinnedToggle) return;
+    const playing = !!(currentTrack && audio && !audio.paused && !audio.ended);
+    pinnedBar.classList.toggle('is-playing', playing);
+    pinnedToggle.setAttribute('aria-pressed', playing ? 'true' : 'false');
+    pinnedToggle.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${currentTitle()}`);
+    if (pinnedToggleLabel) pinnedToggleLabel.textContent = playing ? 'Pause' : 'Play';
+  }
+
+  function syncPinnedTimes() {
+    if (!currentTrack || !audio) return;
+    const duration = audio.duration;
+    const current = audio.currentTime || 0;
+    if (pinnedElapsed) pinnedElapsed.textContent = formatTime(current);
+    if (pinnedRemaining) {
+      pinnedRemaining.textContent = window.Number.isFinite(duration) ? `-${formatTime(duration - current)}` : '-0:00';
+    }
+    if (pinnedSeek) {
+      if (!pinnedSeeking && window.Number.isFinite(duration) && duration > 0) {
+        pinnedSeek.value = String((current / duration) * 100);
+      }
+      pinnedSeek.setAttribute('aria-valuetext', `${formatTime(current)} of ${formatTime(duration)}`);
+    }
+  }
+
+  function syncPinnedMute() {
+    if (!pinnedBar || !audio) return;
+    const effectiveMuted = audio.muted || audio.volume === 0;
+    pinnedBar.classList.toggle('is-muted', effectiveMuted);
+    if (pinnedMute) {
+      pinnedMute.setAttribute('aria-pressed', effectiveMuted ? 'true' : 'false');
+      pinnedMute.setAttribute('aria-label', `${effectiveMuted ? 'Unmute' : 'Mute'} ${currentTitle()}`);
+    }
+    if (pinnedVolume) {
+      pinnedVolume.value = String(audio.volume);
+      pinnedVolume.setAttribute('aria-valuetext', audio.muted ? 'Muted' : `${Math.round(audio.volume * 100)} percent`);
+    }
+  }
+
+  function syncAllRoots() {
+    pruneBoundPlayers();
+    boundPlayers.forEach(function(ctx) {
+      ctx.syncToggle();
+      ctx.syncTimes();
+    });
+  }
+
+  function playCurrent() {
+    if (!audio) return;
+    const attempt = audio.play();
+    if (attempt && attempt.catch) {
+      attempt.catch(function(err) {
+        // AbortError just means pause() interrupted play(); the
+        // pause handler already updated the UI for that case.
+        if (err && err.name !== 'AbortError') showError();
+      });
+    }
+  }
+
+  function applyPendingPosition() {
+    if (!audio) return;
+    const duration = audio.duration;
+    if (!window.Number.isFinite(duration) || duration <= 0) return;
+    if (pendingRestoreTime !== null) {
+      try {
+        audio.currentTime = Math.min(Math.max(pendingRestoreTime, 0), duration);
+      } catch {
+        // Seeking before data is ready can throw in some browsers;
+        // the restore simply stays at the start then.
+      }
+      pendingRestoreTime = null;
+    }
+    if (pendingStartFraction !== null) {
+      try {
+        audio.currentTime = Math.min(Math.max(pendingStartFraction, 0), 1) * duration;
+      } catch {
+        // As above: a refused seek must not break playback.
+      }
+      pendingStartFraction = null;
+    }
+  }
+
+  function loadTrack(track, autoplay, opts) {
+    if (!audio || !track || !track.slug || !track.src) return;
+    const options = opts || {};
+    const previous = currentTrack;
+    currentTrack = track;
+    pendingRestoreTime = (typeof options.restoreTime === 'number' && window.Number.isFinite(options.restoreTime))
+      ? options.restoreTime : null;
+    pendingStartFraction = (typeof options.startFraction === 'number' && window.Number.isFinite(options.startFraction))
+      ? options.startFraction : null;
+    if (!previous || previous.slug !== track.slug || previous.src !== track.src) {
+      audio.src = track.src;
+    }
+    showPinnedBar();
+    hideError();
+    if (pinnedTitleEl) pinnedTitleEl.textContent = track.title || '';
+    if (pinnedArtistEl) pinnedArtistEl.textContent = track.artist || '';
+    if (pinnedArtwork) {
+      if (track.artwork) {
+        pinnedArtwork.src = track.artwork;
+        pinnedArtwork.hidden = false;
+      } else {
+        pinnedArtwork.removeAttribute('src');
+        pinnedArtwork.hidden = true;
+      }
+    }
+    syncPinnedToggle();
+    syncPinnedTimes();
+    syncPinnedMute();
+    syncAllRoots();
+    if (autoplay) playCurrent();
+  }
+
+  function trackFromRoot(root) {
+    return {
+      slug: root.dataset.playerSlug || root.dataset.trackSlug || '',
+      title: root.dataset.trackTitle || 'track',
+      artist: root.dataset.trackArtist || '',
+      src: root.dataset.audioSrc || '',
+      streamUrl: root.dataset.audioStreamUrl || '',
+      artwork: root.dataset.trackArtwork || ''
+    };
+  }
+
+  function stopPlayback() {
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute('src');
+      try {
+        audio.load();
+      } catch {
+        // Clearing src on an empty element can throw nowhere useful;
+        // hiding the bar below is the real stop.
+      }
+    }
+    currentTrack = null;
+    pendingRestoreTime = null;
+    pendingStartFraction = null;
+    hideError();
+    hidePinnedBar();
+    clearPersisted();
+    syncPinnedToggle();
+    syncAllRoots();
+  }
+
+  function restorePersisted() {
+    let saved = null;
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      saved = raw ? JSON.parse(raw) : null;
+    } catch {
+      return; // Unavailable/corrupt storage: start with no bar.
+    }
+    if (!saved || typeof saved.slug !== 'string' || typeof saved.src !== 'string' || !saved.src) return;
+    // Paused restore (#84): autoplay after a reload is not honoured
+    // without a user gesture, so the bar reappears loaded and paused
+    // at the saved position instead of pretending to resume.
+    loadTrack({
+      slug: saved.slug,
+      title: typeof saved.title === 'string' ? saved.title : 'track',
+      artist: typeof saved.artist === 'string' ? saved.artist : '',
+      src: saved.src,
+      streamUrl: typeof saved.streamUrl === 'string' ? saved.streamUrl : '',
+      artwork: typeof saved.artwork === 'string' ? saved.artwork : ''
+    }, false, { restoreTime: typeof saved.currentTime === 'number' ? saved.currentTime : null });
+  }
+
   function bindPlayer(root) {
     if (!root || root.dataset.playerBound) return;
-    const audio = root.querySelector('[data-audio-element]');
     const toggle = root.querySelector('[data-player-toggle]');
-    if (!audio || !toggle) return; // leave native controls in place
+    if (!toggle) return; // not a trigger root
 
-    const seek = root.querySelector('[data-player-seek]');
-    const elapsed = root.querySelector('[data-player-elapsed]');
-    const remaining = root.querySelector('[data-player-remaining]');
-    const muteButton = root.querySelector('[data-player-mute]');
-    const volume = root.querySelector('[data-player-volume]');
     const announcer = root.querySelector('[data-player-announcer]');
-    const errorBox = root.querySelector('[data-player-error]');
     const toggleLabel = root.querySelector('[data-player-toggle-label]');
     const waveform = root.querySelector('[data-player-waveform]');
     const waveformCanvas = waveform ? waveform.querySelector('[data-player-waveform-canvas]') : null;
-    // The spectrogram now lives in the audio-analysis section below
-    // the player (#94), outside this root, so fall back to the
-    // id/aria-controls pairing the markup already declares
-    // (spectrogram-<slug>, named by the toggle) to find this track's
-    // graph and toggle. The in-root queries still run first, so a
-    // player whose markup keeps them inside keeps working; feed and
-    // profile players have neither and simply get nulls (#75).
+    // The spectrogram lives in the audio-analysis section below the
+    // player (#94), outside this root, so fall back to the id pairing
+    // the markup declares (spectrogram-<slug>) to find this track's
+    // graph and toggle. Feed/profile roots have neither (#75).
+    const slug = root.dataset.playerSlug || root.dataset.trackSlug || '';
     let spectrogram = root.querySelector('[data-player-spectrogram]');
-    if (!spectrogram && root.dataset.trackSlug) {
-      spectrogram = document.getElementById(`spectrogram-${root.dataset.trackSlug}`);
+    if (!spectrogram && slug) {
+      spectrogram = document.getElementById(`spectrogram-${slug}`);
     }
     const spectrogramCanvas = spectrogram ? spectrogram.querySelector('[data-player-spectrogram-canvas]') : null;
     let spectrogramToggle = root.querySelector('[data-player-spectrogram-toggle]');
@@ -421,7 +689,7 @@
     }
     const streamUrl = root.dataset.audioStreamUrl || '';
     const title = root.dataset.trackTitle || 'track';
-    let seeking = false;
+    const artist = root.dataset.trackArtist || '';
     let waveformPeaks = null;
     let waveformStarted = false;
     let waveformDragging = false;
@@ -433,39 +701,19 @@
     let spectrogramImage = null;
     let spectrogramResizeObserver = null;
     let spectrogramPlayheadColor = '#F82170';
-    // Axis label inputs (#90): decoded duration/top frequency from
-    // the columns the image was built from (see buildSpectrogramImage),
-    // and the charcoal label colour read from --color-text alongside
-    // the playhead colour, so labels follow the brand text colour.
     let spectrogramDuration = 0;
     let spectrogramMaxFreq = SPECTROGRAM_MAX_FREQ;
     let spectrogramLabelColor = '#24343c';
 
     root.dataset.playerBound = '1';
     root.classList.add('is-enhanced');
-    boundPlayers.push({ root: root, audio: audio });
 
-    function showError() {
-      // Covers files the browser cannot decode (audio.error / a source
-      // with an unplayable type) and play() rejections. The element has
-      // already failed on its own; this only explains it to the user.
-      if (errorBox) {
-        errorBox.textContent = 'This track could not be played. Your browser may not support the audio file.';
-        errorBox.hidden = false;
-      }
-    }
-
-    function hideError() {
-      if (errorBox) errorBox.hidden = true;
-    }
-
-    // Draw the cached peaks, colouring the played portion by
-    // currentTime/duration. The canvas backing store is sized in
-    // device pixels and drawn in CSS pixels via setTransform, so bars
-    // stay crisp (and the right size after a resize) on retina screens.
-    // Called from syncTimes(), so the waveform follows the same
-    // timeupdate cadence as the seek slider and gets no animation of
-    // its own -- under reduced-motion there is nothing extra to stop.
+    // Draw the cached peaks, colouring the played portion by the
+    // pinned element's currentTime/duration -- but only while this
+    // root's track is the current one; otherwise progress is 0, so a
+    // root whose track was replaced does not inherit the new track's
+    // playhead. Canvas sizing/drawing as before (device pixels,
+    // drawn in CSS pixels via setTransform).
     function drawWaveform() {
       if (!waveform || !waveformCanvas || !waveformPeaks || !waveformPeaks.length) return;
       const width = waveform.clientWidth;
@@ -482,16 +730,12 @@
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const duration = audio.duration;
-      const progress = window.Number.isFinite(duration) && duration > 0
-        ? (audio.currentTime || 0) / duration
-        : 0;
+      let progress = 0;
+      if (isCurrentSlug(slug) && audio && window.Number.isFinite(audio.duration) && audio.duration > 0) {
+        progress = (audio.currentTime || 0) / audio.duration;
+      }
       const playedX = progress * width;
       const styles = window.getComputedStyle(waveform);
-      // Hot pink for the played part (#89, the original waveform
-      // colour), pale grey for the rest -- the unplayed tone the
-      // waveform started with, kept flat (no alpha) on the clear
-      // background the page shows through (see player.css).
       const playedColor = styles.getPropertyValue('--color-primary-pink').trim() || '#F82170';
       const unplayedColor = '#d9dee3';
       const slot = width / waveformPeaks.length;
@@ -502,8 +746,6 @@
         const y = (height - barHeight) / 2;
         const played = x + barWidth / 2 <= playedX;
         ctx.fillStyle = played ? playedColor : unplayedColor;
-        // Rounded (pill) ends; the radius is capped by the bar's own
-        // width/height so a 2-3px bar still draws instead of failing.
         const radius = Math.min(barWidth / 2, barHeight / 2);
         if (ctx.roundRect) {
           ctx.beginPath();
@@ -514,15 +756,10 @@
         }
       }
       ctx.globalAlpha = 1;
-      // Playhead at the exact edge of the played portion.
       ctx.fillStyle = playedColor;
       ctx.fillRect(Math.min(Math.max(playedX - 1, 0), width - 2), 0, 2, height);
     }
 
-    // Waveform failure (stream 404, decode error, no Web Audio) hides
-    // the waveform and nothing else: the seek slider remains the
-    // single source of truth for position and keeps working.
-    // waveformStarted resets so the next play retries the load.
     function hideWaveform() {
       waveformStarted = false;
       waveformPeaks = null;
@@ -534,8 +771,9 @@
     }
 
     // Start loading peaks once per player. Triggered lazily (see the
-    // observer at the bottom of bindPlayer, and the play handler) so
-    // a long feed does not decode every track on page load.
+    // observer below, and play) so a long feed does not decode every
+    // track on page load. Decoding is independent of playback (see
+    // the header): a failure hides the waveform and nothing else.
     function ensureWaveform() {
       if (!waveform || !waveformCanvas || !streamUrl || waveformStarted) return;
       const AudioCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -544,12 +782,7 @@
       waveform.hidden = false;
       waveform.classList.add('is-loading');
       waveform.setAttribute('aria-busy', 'true');
-      // Only a player that also owns a spectrogram (detail, #75)
-      // retains the buffer; see loadDecodedAudio.
       loadDecodedAudio(streamUrl, !!(spectrogram && spectrogramCanvas)).then(function(decoded) {
-        // Decoded to nothing (zero-length buffer): hide rather than
-        // draw a fake flat line. Silence is different -- it decodes
-        // to all-zero peaks and draws as minimal bars (see drawWaveform).
         if (!decoded.peaks.length) {
           hideWaveform();
           return;
@@ -563,30 +796,22 @@
       });
     }
 
-    // Waveform pointer position -> audio.currentTime. The seek slider
-    // mirrors this via syncTimes(), so there is still one position.
+    // Waveform pointer position drives the pinned element: seek it
+    // when this root is the current track, otherwise load this track
+    // at the clicked fraction (applied once metadata lands).
     function seekWaveform(clientX) {
       if (!waveform) return;
-      if (!window.Number.isFinite(audio.duration) || audio.duration <= 0) return;
       const rect = waveform.getBoundingClientRect();
       if (!rect.width) return;
       const ratio = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1);
-      audio.currentTime = ratio * audio.duration;
+      if (isCurrentSlug(slug)) {
+        if (!audio || !window.Number.isFinite(audio.duration) || audio.duration <= 0) return;
+        audio.currentTime = ratio * audio.duration;
+      } else {
+        loadTrack(trackFromRoot(root), true, { startFraction: ratio });
+      }
       syncTimes();
     }
-
-    // --- Spectrogram (static, #74; axes #90) -----------------------
-    // The whole-track image is rendered once at column resolution
-    // (columnCount x SPECTROGRAM_BANDS pixels) from the cached column
-    // indices, then scaled to the plot area on every draw: a resize
-    // or a playhead move is one drawImage plus the playhead line and
-    // axis labels. The plot gives up insets for those labels (left
-    // for frequency, bottom for time), so its timeline starts
-    // SPECTROGRAM_AXIS_LEFT px right of the waveform's start -- the
-    // canvas still spans the container's full width, which keeps the
-    // offset to that one inset. This section never touches the
-    // <audio> element -- no graph, no src -- so nothing here can
-    // break or silence playback.
 
     function spectrogramSupported() {
       const OfflineCtor = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -606,8 +831,6 @@
       const palette = spectrogramColors();
       for (let column = 0; column < columns.columnCount; column++) {
         for (let band = 0; band < SPECTROGRAM_BANDS; band++) {
-          // Band 0 is the lowest frequencies (bottom row); rows are
-          // painted top-down over the column, so flip the axis.
           const y = SPECTROGRAM_BANDS - 1 - band;
           ctx.fillStyle = palette[columns.indices[column * SPECTROGRAM_BANDS + band] || 0];
           ctx.fillRect(column, y, 1, 1);
@@ -617,7 +840,11 @@
     }
 
     function drawSpectrogram() {
+      // Only the current track's graph follows the pinned playhead;
+      // another track's graph keeps its last frame rather than
+      // showing this element's position.
       if (!spectrogram || !spectrogramCanvas || !spectrogramImage || !spectrogramEnabled) return;
+      if (!isCurrentSlug(slug) || !audio) return;
       const width = spectrogram.clientWidth;
       const height = spectrogram.clientHeight;
       if (!width || !height) return;
@@ -634,10 +861,6 @@
         spectrogramLabelColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-      // Plot area inside the axis insets (#90): setting the image
-      // into this rect (instead of the whole canvas) is what leaves
-      // room for the frequency labels on the left and time labels
-      // below, on every redraw including resizes.
       const plotLeft = SPECTROGRAM_AXIS_LEFT;
       const plotTop = SPECTROGRAM_AXIS_TOP;
       const plotWidth = Math.max(1, width - plotLeft - SPECTROGRAM_AXIS_RIGHT);
@@ -646,21 +869,12 @@
       const plotBottom = plotTop + plotHeight;
       ctx.fillStyle = SPECTROGRAM_BACKGROUND;
       ctx.fillRect(0, 0, width, height);
-      // Pale axis strips: the labels are charcoal (above), which
-      // would vanish on the dark plot background, so the insets
-      // themselves are painted page-white like a printed graph axis.
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, plotLeft, height);
       ctx.fillRect(0, plotBottom, width, height - plotBottom);
-      // Crisp blocks rather than interpolation between columns.
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(spectrogramImage, plotLeft, plotTop, plotWidth, plotHeight);
       ctx.font = '11px system-ui, sans-serif';
-      // Frequency axis: labels (and a faint gridline each) at the
-      // log positions the bands were computed for, so a label sits
-      // level with the frequencies it names. Labels above the
-      // computed top frequency (a low sample rate caps it) are
-      // skipped rather than drawn past the plot edge.
       const maxFreq = spectrogramMaxFreq || SPECTROGRAM_MAX_FREQ;
       const logRange = Math.log(maxFreq / SPECTROGRAM_MIN_FREQ);
       ctx.textBaseline = 'middle';
@@ -677,10 +891,6 @@
         ctx.fillStyle = spectrogramLabelColor;
         ctx.fillText(entry[1], plotLeft - 6, y);
       });
-      // Time axis: start, midpoint and the decoded track length
-      // (spectrogramDuration, from the buffer the image was built
-      // from; the element's own duration is the fallback before
-      // that decode lands).
       const trackDuration = spectrogramDuration ||
         (window.Number.isFinite(audio.duration) ? audio.duration : 0);
       ctx.textBaseline = 'top';
@@ -706,8 +916,6 @@
       spectrogramToggle.setAttribute('aria-label', `${on ? 'Hide' : 'Show'} spectrogram for ${title}`);
     }
 
-    // Hiding is the whole cleanup: the image and its columns are
-    // cheap to keep, and playback was never involved.
     function hideSpectrogram() {
       spectrogramEnabled = false;
       if (spectrogram) spectrogram.hidden = true;
@@ -732,10 +940,6 @@
         return;
       }
       try {
-        // Reuse the waveform's lazy decode: this starts (or joins)
-        // the shared fetch/decode and lets the waveform render too.
-        // Awaiting it here is the only async step; the FFT/build
-        // below is bounded synchronous work over at most ~600 columns.
         ensureWaveform();
         const decoded = await loadDecodedAudio(streamUrl, true);
         if (!spectrogramEnabled) return; // toggled off while decoding
@@ -749,8 +953,6 @@
         drawSpectrogram();
         announce(announcer, `Spectrogram on for ${title}`);
       } catch {
-        // Offline work failed: hide the canvas and leave playback
-        // exactly as it was -- the element was never touched.
         if (!spectrogramEnabled) return;
         hideSpectrogram();
         announce(announcer, `Spectrogram is not available for ${title}`);
@@ -758,138 +960,31 @@
     }
 
     function syncToggle() {
-      const playing = !audio.paused && !audio.ended;
-      root.classList.toggle('is-playing', playing);
+      const playing = isCurrentSlug(slug) && audio && !audio.paused && !audio.ended;
+      root.classList.toggle('is-playing', !!playing);
       toggle.setAttribute('aria-pressed', playing ? 'true' : 'false');
-      toggle.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${title}`);
+      toggle.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${title}${artist ? ` by ${artist}` : ''}`);
       if (toggleLabel) toggleLabel.textContent = playing ? 'Pause' : 'Play';
     }
 
     function syncTimes() {
-      const duration = audio.duration;
-      const current = audio.currentTime || 0;
-      if (elapsed) elapsed.textContent = formatTime(current);
-      if (remaining) {
-        remaining.textContent = window.Number.isFinite(duration) ? `-${formatTime(duration - current)}` : '-0:00';
-      }
-      if (seek) {
-        if (!seeking && window.Number.isFinite(duration) && duration > 0) {
-          seek.value = String((current / duration) * 100);
-        }
-        seek.setAttribute('aria-valuetext', `${formatTime(current)} of ${formatTime(duration)}`);
-      }
       drawWaveform();
       drawSpectrogram();
     }
 
-    function syncMute() {
-      const effectiveMuted = audio.muted || audio.volume === 0;
-      root.classList.toggle('is-muted', effectiveMuted);
-      if (muteButton) {
-        muteButton.setAttribute('aria-pressed', effectiveMuted ? 'true' : 'false');
-        muteButton.setAttribute('aria-label', `${effectiveMuted ? 'Unmute' : 'Mute'} ${title}`);
-      }
-      if (volume) {
-        volume.value = String(audio.volume);
-        volume.setAttribute('aria-valuetext', audio.muted ? 'Muted' : `${Math.round(audio.volume * 100)} percent`);
-      }
-    }
-
     toggle.addEventListener('click', function() {
-      if (audio.paused) {
-        pauseOthers(audio);
-        const attempt = audio.play();
-        if (attempt && attempt.catch) {
-          attempt.catch(function(err) {
-            // AbortError just means pause() interrupted play(); the
-            // pause handler already updated the UI for that case.
-            if (err && err.name !== 'AbortError') showError();
-          });
+      if (!audio) return;
+      if (isCurrentSlug(slug)) {
+        if (audio.paused) {
+          playCurrent();
+        } else {
+          audio.pause();
+          announce(announcer, `Paused ${title} at ${formatTime(audio.currentTime)}`);
         }
       } else {
-        audio.pause();
-        announce(announcer, `Paused ${title} at ${formatTime(audio.currentTime)}`);
+        loadTrack(trackFromRoot(root), true);
       }
     });
-
-    audio.addEventListener('play', function() {
-      activeAudio = audio;
-      pauseOthers(audio);
-      ensureWaveform();
-      hideError();
-      syncToggle();
-      announce(announcer, `Playing ${title}`);
-    });
-
-    // No announce here: pausing another track to start a new one would
-    // otherwise talk over the "Playing ..." message. The toggle click
-    // above announces deliberate pauses.
-    audio.addEventListener('pause', function() {
-      if (activeAudio === audio) activeAudio = null;
-      syncToggle();
-    });
-
-    audio.addEventListener('ended', function() {
-      syncToggle();
-      syncTimes();
-      announce(announcer, `Finished ${title}`);
-    });
-
-    // Capture phase so a failing <source> counts too: the error event
-    // lands on the source element in most browsers, not on <audio>.
-    audio.addEventListener('error', function() {
-      showError();
-      syncToggle();
-    }, true);
-
-    audio.addEventListener('loadedmetadata', syncTimes);
-    audio.addEventListener('durationchange', syncTimes);
-    // A seek while the spectrogram is up only moves its playhead
-    // (the static image does not change), so just redraw it here
-    // rather than waiting for the next timeupdate tick.
-    audio.addEventListener('seeked', function() {
-      drawSpectrogram();
-    });
-    audio.addEventListener('timeupdate', function() {
-      if (!seeking) syncTimes();
-    });
-
-    if (seek) {
-      seek.addEventListener('input', function() {
-        seeking = true;
-        if (window.Number.isFinite(audio.duration) && audio.duration > 0) {
-          audio.currentTime = (parseFloat(seek.value) / 100) * audio.duration;
-        }
-        syncTimes();
-      });
-      // 'change' fires once when the slider is released / keys settle,
-      // which is the point worth announcing. Arrow-key seeks announce
-      // the same way, without spamming on every timeupdate tick.
-      seek.addEventListener('change', function() {
-        seeking = false;
-        syncTimes();
-        announce(announcer, `At ${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
-      });
-    }
-
-    if (volume) {
-      volume.addEventListener('input', function() {
-        audio.volume = parseFloat(volume.value);
-        if (audio.muted && audio.volume > 0) audio.muted = false;
-        syncMute();
-      });
-      volume.addEventListener('change', function() {
-        announce(announcer, audio.muted ? `Muted ${title}` : `Volume ${Math.round(audio.volume * 100)} percent`);
-      });
-    }
-
-    if (muteButton) {
-      muteButton.addEventListener('click', function() {
-        audio.muted = !audio.muted;
-        syncMute();
-        announce(announcer, audio.muted ? `Muted ${title}` : `Unmuted ${title}`);
-      });
-    }
 
     if (spectrogramToggle) {
       spectrogramToggle.addEventListener('click', function() {
@@ -903,16 +998,8 @@
     }
 
     if (waveform) {
-      // Click or drag on the waveform seeks, mirroring the slider:
-      // `seeking` holds syncTimes() off the slider while dragging,
-      // and the release announces the new position once. Pointer
-      // capture keeps the drag alive outside the element. The seek
-      // slider stays the keyboard path; the waveform is aria-hidden
-      // in the markup (the canvas is decorative) so assistive tech
-      // is not offered a second, keyboard-inaccessible slider.
       waveform.addEventListener('pointerdown', function(event) {
         waveformDragging = true;
-        seeking = true;
         if (waveform.setPointerCapture && event.pointerId !== undefined) {
           try {
             waveform.setPointerCapture(event.pointerId);
@@ -929,26 +1016,20 @@
       function endWaveformDrag() {
         if (!waveformDragging) return;
         waveformDragging = false;
-        seeking = false;
         syncTimes();
-        announce(announcer, `At ${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
+        if (isCurrentSlug(slug) && audio) {
+          announce(announcer, `At ${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
+        }
       }
       waveform.addEventListener('pointerup', endWaveformDrag);
       waveform.addEventListener('pointercancel', endWaveformDrag);
 
-      // Redraw at the new size whenever the container itself changes
-      // (window resize, card reflow); drawWaveform() no-ops until
-      // peaks have loaded, so this is cheap before that.
       if ('ResizeObserver' in window) {
         new window.ResizeObserver(function() { drawWaveform(); }).observe(waveform);
       } else {
         window.addEventListener('resize', drawWaveform);
       }
 
-      // Lazy decode: start when this player first approaches the
-      // viewport (the play handler above is the other trigger, and
-      // the fallback where IntersectionObserver is unavailable), so
-      // binding a long feed does not fetch every track at page load.
       if (streamUrl && 'IntersectionObserver' in window) {
         const visibilityObserver = new window.IntersectionObserver(function(entries) {
           entries.forEach(function(entry) {
@@ -962,19 +1043,307 @@
       }
     }
 
+    boundPlayers.push({
+      root: root,
+      slug: slug,
+      syncToggle: syncToggle,
+      syncTimes: syncTimes,
+      ensureWaveform: ensureWaveform
+    });
     syncToggle();
     syncTimes();
-    syncMute();
   }
 
-  // Bind every player under root (or the whole page), skipping any that
-  // are already bound. feed.js calls this after appending new cards.
+  // Bind every trigger root under root (or the whole page), skipping
+  // any already bound. feed.js calls this for cards it appends, and
+  // the PJAX rebind below calls it after every swap.
   function bindPlayers(root) {
     const scope = root || document;
     if (scope.matches && scope.matches('[data-audio-player]')) bindPlayer(scope);
     if (scope.querySelectorAll) {
       scope.querySelectorAll('[data-audio-player]:not([data-player-bound])').forEach(bindPlayer);
     }
+    pruneBoundPlayers();
+  }
+
+  // --- Pinned bar controls + the element's own events (bound once) -----
+  function bindPinnedControls() {
+    if (!audio || !pinnedBar) return;
+
+    if (pinnedToggle) {
+      pinnedToggle.addEventListener('click', function() {
+        if (!currentTrack) return;
+        if (audio.paused) {
+          playCurrent();
+        } else {
+          audio.pause();
+          announce(pinnedAnnouncer, `Paused ${currentTrack.title} at ${formatTime(audio.currentTime)}`);
+        }
+      });
+    }
+
+    if (pinnedSeek) {
+      pinnedSeek.addEventListener('input', function() {
+        pinnedSeeking = true;
+        if (window.Number.isFinite(audio.duration) && audio.duration > 0) {
+          audio.currentTime = (parseFloat(pinnedSeek.value) / 100) * audio.duration;
+        }
+        syncPinnedTimes();
+        syncAllRoots();
+      });
+      pinnedSeek.addEventListener('change', function() {
+        pinnedSeeking = false;
+        syncPinnedTimes();
+        syncAllRoots();
+        announce(pinnedAnnouncer, `At ${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
+      });
+    }
+
+    if (pinnedVolume) {
+      pinnedVolume.addEventListener('input', function() {
+        audio.volume = parseFloat(pinnedVolume.value);
+        if (audio.muted && audio.volume > 0) audio.muted = false;
+        syncPinnedMute();
+      });
+      pinnedVolume.addEventListener('change', function() {
+        announce(pinnedAnnouncer, audio.muted ? `Muted ${currentTitle()}` : `Volume ${Math.round(audio.volume * 100)} percent`);
+      });
+    }
+
+    if (pinnedMute) {
+      pinnedMute.addEventListener('click', function() {
+        audio.muted = !audio.muted;
+        syncPinnedMute();
+        announce(pinnedAnnouncer, audio.muted ? `Muted ${currentTitle()}` : `Unmuted ${currentTitle()}`);
+      });
+    }
+
+    if (pinnedClose) {
+      pinnedClose.addEventListener('click', function() {
+        stopPlayback();
+        announce(pinnedAnnouncer, 'Player closed');
+      });
+    }
+
+    audio.addEventListener('play', function() {
+      hideError();
+      syncPinnedToggle();
+      syncAllRoots();
+      if (currentTrack) {
+        boundPlayers.forEach(function(ctx) {
+          if (isCurrentSlug(ctx.slug)) ctx.ensureWaveform();
+        });
+        announce(pinnedAnnouncer, `Playing ${currentTrack.title}`);
+      }
+      persistNow();
+    });
+
+    // No announce here: pausing via a trigger root or the pinned
+    // toggle already announces deliberate pauses, and a pause caused
+    // by loading another track must not talk over its announcement.
+    audio.addEventListener('pause', function() {
+      syncPinnedToggle();
+      syncAllRoots();
+      persistNow();
+    });
+
+    audio.addEventListener('ended', function() {
+      syncPinnedToggle();
+      syncPinnedTimes();
+      syncAllRoots();
+      if (currentTrack) announce(pinnedAnnouncer, `Finished ${currentTrack.title}`);
+      persistNow();
+    });
+
+    // Capture phase so a failing <source> counts too. The element has
+    // no <source> child now (src is set from the trigger root), but
+    // the capture registration costs nothing and covers browsers
+    // that report load failures on the element differently.
+    audio.addEventListener('error', function() {
+      if (!currentTrack) return; // e.g. the empty src after Close
+      showError();
+      syncPinnedToggle();
+    }, true);
+
+    audio.addEventListener('loadedmetadata', function() {
+      applyPendingPosition();
+      syncPinnedTimes();
+      syncAllRoots();
+    });
+    audio.addEventListener('durationchange', function() {
+      syncPinnedTimes();
+      syncAllRoots();
+    });
+    audio.addEventListener('seeked', function() {
+      syncAllRoots();
+    });
+    audio.addEventListener('timeupdate', function() {
+      if (!pinnedSeeking) syncPinnedTimes();
+      syncAllRoots();
+      persistThrottled();
+    });
+  }
+
+  // --- Partial navigation (PJAX-lite, #84) -----------------------------
+  // WHY the guardrails: anything that is not a plain same-origin GET
+  // anchor click must keep the browser's own behaviour, because a
+  // full navigation is the correct semantics for it and partial
+  // swapping would break it --
+  //   * forms (POST, multipart uploads, logout, login) submit for real;
+  //     only <a> clicks are intercepted here, never form submits;
+  //   * downloads and new-tab/window links (target/download) cannot be
+  //     swapped into <main>;
+  //   * modified clicks (ctrl/cmd/shift/alt/middle) mean "open
+  //     elsewhere", which the user stated explicitly;
+  //   * external and oauth/provider links leave the site's document;
+  //   * /contact/ is excluded because its reCAPTCHA widget script
+  //     (form.media, inside <main>) does not execute when inserted via
+  //     innerHTML, so a swapped-in contact form could not verify;
+  //   * /admin/ has its own layout/template contract, not base.html's
+  //     #main-content one, and is excluded for the same reason.
+  // Those excluded navigations are full reloads and the pinned element
+  // does not survive them (a reload restores it paused from storage).
+  // Swapped-in <script> tags are never re-executed: innerHTML insertion
+  // does not run scripts anyway, and base.html loads every page script
+  // on every page, each exposing an idempotent init(container) that
+  // rebindPage() calls after a swap.
+  const PJAX_EXCLUDED_PREFIXES = ['/admin/', '/contact/', '/google/'];
+  const PJAX_REGISTRIES = ['ModmixxFeed', 'ModmixxUpload', 'ModmixxComments', 'ModmixxProfile', 'ModmixxContact', 'ModmixxProfileEdit'];
+  let pjaxNavigating = false;
+
+  function rebindPage(container) {
+    const scope = container || document;
+    bindPlayers(scope);
+    PJAX_REGISTRIES.forEach(function(name) {
+      const mod = window[name];
+      if (mod && typeof mod.init === 'function') {
+        try {
+          mod.init(scope);
+        } catch (err) {
+          console.error(`Failed to initialise ${name} after navigation:`, err);
+        }
+      }
+    });
+    // Page inits may have appended/bound roots of their own (feed
+    // cards); make sure every root reflects the current track.
+    bindPlayers(scope);
+    syncAllRoots();
+  }
+
+  function mergeNavState(fetchedDoc) {
+    const fetchedLinks = fetchedDoc.querySelectorAll('.navbar-nav .nav-link');
+    document.querySelectorAll('.navbar-nav .nav-link').forEach(function(link) {
+      const href = link.getAttribute('href');
+      let match = null;
+      fetchedLinks.forEach(function(candidate) {
+        if (!match && candidate.getAttribute('href') === href) match = candidate;
+      });
+      if (match && match.hasAttribute('aria-current')) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+      const existingBadge = link.querySelector('.badge');
+      const fetchedBadge = match ? match.querySelector('.badge') : null;
+      if (existingBadge) existingBadge.remove();
+      if (fetchedBadge) link.appendChild(fetchedBadge.cloneNode(true));
+    });
+  }
+
+  function closeOpenModals() {
+    // A modal open on the page being swapped out lives inside <main>;
+    // removing its markup would orphan Bootstrap's backdrop on <body>,
+    // so close modals and clear their backdrop/body state explicitly.
+    document.querySelectorAll('.modal.show').forEach(function(modal) {
+      const instance = window.bootstrap && window.bootstrap.Modal
+        ? window.bootstrap.Modal.getInstance(modal) : null;
+      if (instance) instance.hide();
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(function(node) { node.remove(); });
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('overflow');
+    document.body.style.removeProperty('padding-right');
+  }
+
+  async function navigate(url, push) {
+    if (pjaxNavigating) return;
+    pjaxNavigating = true;
+    try {
+      const response = await window.fetch(url, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' },
+        credentials: 'same-origin'
+      });
+      if (!response.ok) throw new Error(`Navigation request failed: ${response.status}`);
+      const html = await response.text();
+      const fetchedDoc = new window.DOMParser().parseFromString(html, 'text/html');
+      const newMain = fetchedDoc.querySelector('#main-content');
+      const main = document.getElementById('main-content');
+      if (!newMain || !main) throw new Error('Fetched page has no #main-content to swap in');
+      closeOpenModals();
+      main.innerHTML = newMain.innerHTML;
+      closeOpenModals();
+      if (fetchedDoc.title) document.title = fetchedDoc.title;
+      mergeNavState(fetchedDoc);
+      const targetUrl = response.url || url;
+      if (push) window.history.pushState({ pjax: true }, '', targetUrl);
+      const collapse = document.getElementById('navbarNav');
+      if (collapse) collapse.classList.remove('show');
+      let scrolledToHash = false;
+      try {
+        const hash = new URL(targetUrl).hash;
+        if (hash) {
+          const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+          if (target) {
+            target.scrollIntoView();
+            scrolledToHash = true;
+          }
+        }
+      } catch {
+        // A malformed hash just falls through to scrolling top.
+      }
+      if (!scrolledToHash) window.scrollTo(0, 0);
+      rebindPage(main);
+    } catch {
+      // Any failure (network, no swap target) falls back to a normal
+      // navigation to the same URL: slower, but always correct.
+      window.location.href = url;
+    } finally {
+      pjaxNavigating = false;
+    }
+  }
+
+  function shouldPjaxLink(link, event) {
+    if (event.defaultPrevented || event.button !== 0) return false;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+    if (link.target && link.target !== '_self') return false;
+    if (link.hasAttribute('download')) return false;
+    if (link.dataset.noPjax) return false;
+    let url = null;
+    try {
+      url = new URL(link.href);
+    } catch {
+      return false;
+    }
+    if (url.origin !== window.location.origin) return false;
+    // Same page (hash-only or identical URL): let the default anchor
+    // behaviour handle it instead of refetching the current page.
+    if (url.pathname === window.location.pathname && url.search === window.location.search) return false;
+    if (PJAX_EXCLUDED_PREFIXES.some(function(prefix) { return url.pathname.startsWith(prefix); })) return false;
+    if (url.search.includes('process=login') || url.search.includes('process=connect')) return false;
+    return true;
+  }
+
+  function bindPjax() {
+    document.addEventListener('click', function(event) {
+      const target = event.target;
+      const link = target && target.closest ? target.closest('a[href]') : null;
+      if (!link || !shouldPjaxLink(link, event)) return;
+      event.preventDefault();
+      navigate(link.href, true);
+    });
+    window.addEventListener('popstate', function() {
+      navigate(window.location.href, false);
+    });
   }
 
   // No getAnalysisContext hook any more: it handed out the live
@@ -987,13 +1356,21 @@
   // cannot disturb playback. No in-repo caller used the hook.
   window.ModmixxPlayer = {
     bindPlayers: bindPlayers,
-    init: bindPlayers,
-    getActiveAudio: function() { return activeAudio; }
+    init: function(container) { rebindPage(container || document); },
+    getActiveAudio: function() { return (currentTrack && audio && !audio.paused) ? audio : null; },
+    getCurrentTrack: function() { return currentTrack; }
   };
 
+  bindPinnedControls();
+  bindPjax();
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() { bindPlayers(document); });
+    document.addEventListener('DOMContentLoaded', function() {
+      bindPlayers(document);
+      restorePersisted();
+    });
   } else {
     bindPlayers(document);
+    restorePersisted();
   }
 })();
