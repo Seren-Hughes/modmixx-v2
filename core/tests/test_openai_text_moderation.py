@@ -2,13 +2,26 @@ from types import SimpleNamespace
 from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
+from openai.types.moderation import CategoryScores
 
 from .. import utils
 
 
+# Use the real SDK class here: category_scores is a pydantic model,
+# not a dict, and dict mocks hid the missing model_dump() call that
+# silently disabled moderation on every real API response.
+def _category_scores(scores):
+    defaults = {
+        field.alias or name: 0.0
+        for name, field in CategoryScores.model_fields.items()
+    }
+    defaults.update(scores)
+    return CategoryScores(**defaults)
+
+
 def _result(scores):
     return SimpleNamespace(
-        results=[SimpleNamespace(category_scores=scores)]
+        results=[SimpleNamespace(category_scores=_category_scores(scores))]
     )
 
 
