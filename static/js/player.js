@@ -335,6 +335,111 @@
     return channels;
   }
 
+  // The newer visualiser helpers take either channel arrays (like
+  // analyseEQ) or an AudioBuffer(-like) object, so a Node test can
+  // pass whichever shape it already built. Both reduce to channels.
+  function channelsFromSource(source) {
+    if (!source) return [];
+    if (Array.isArray(source)) return source;
+    if (typeof source.getChannelData === 'function') return channelsFromBuffer(source);
+    return [];
+  }
+
+  // Long-term average spectrum power per FFT bin, summed over every
+  // frame of the mono mixdown (the same FFT/hop the spectrogram and
+  // analyseEQ use). One shared pass keeps the seven-band figures and
+  // the spectrum graph (#108) describing the same average, instead
+  // of two FFT passes that could drift apart.
+  function averageSpectrumPower(channels) {
+    if (!channels || !channels.length) return null;
+    const mono = monoMixdown(channels);
+    const length = mono.length;
+    if (!length) return null;
+    const tables = spectrogramFftTables();
+    const size = SPECTROGRAM_FFT_SIZE;
+    const hop = spectrumHop(length);
+    const power = new Float64Array(size / 2);
+    const re = new Float32Array(size);
+    const im = new Float32Array(size);
+    for (let start = 0; start < length; start += hop) {
+      for (let i = 0; i < size; i++) {
+        const index = start + i;
+        re[i] = index < length ? mono[index] * tables.window[i] : 0;
+        im[i] = 0;
+      }
+      fftInPlace(re, im, tables);
+      for (let bin = 1; bin < size / 2; bin++) {
+        power[bin] += re[bin] * re[bin] + im[bin] * im[bin];
+      }
+    }
+    return power;
+  }
+
+  // Spectrum analyser bars (#108): ~28 log-spaced bars across the
+  // same 20Hz-16kHz range as the seven EQ bands. WHY log spacing and
+  // this many bars: pitch is perceived logarithmically, so equal
+  // bars per octave (roughly three per octave here) show the shape a
+  // learner recognises, while 28 is enough detail to read without
+  // turning the hover readout into noise. Each bar carries its edge
+  // frequencies, summed bin power as `energy`, and that energy as a
+  // `share` (0..1) / `percent` (0..100) of all bar energy -- the
+  // shares sum to the whole track's measured energy by construction
+  // (total is the sum of the bars themselves).
+  const ANALYSIS_SPECTRUM_BARS = 28;
+
+  function analyseSpectrumBars(source, sampleRateArg) {
+    const channels = channelsFromSource(source);
+    const sampleRate = sampleRateArg > 0 ? sampleRateArg : (source && source.sampleRate) || 0;
+    if (!channels.length || !(sampleRate > 0)) return [];
+    const power = averageSpectrumPower(channels);
+    if (!power) return [];
+    const size = SPECTROGRAM_FFT_SIZE;
+    const maxFreq = Math.min(SPECTROGRAM_MAX_FREQ, sampleRate / 2);
+    if (maxFreq <= SPECTROGRAM_MIN_FREQ) return [];
+    const ratio = maxFreq / SPECTROGRAM_MIN_FREQ;
+    const energies = new Float64Array(ANALYSIS_SPECTRUM_BARS);
+    const edges = [];
+    for (let bar = 0; bar <= ANALYSIS_SPECTRUM_BARS; bar++) {
+      edges.push(SPECTROGRAM_MIN_FREQ * Math.pow(ratio, bar / ANALYSIS_SPECTRUM_BARS));
+    }
+    for (let bar = 0; bar < ANALYSIS_SPECTRUM_BARS; bar++) {
+      let lowBin = Math.max(1, Math.floor((edges[bar] * size) / sampleRate));
+      let highBin = Math.ceil((edges[bar + 1] * size) / sampleRate);
+      if (lowBin > size / 2 - 1) lowBin = size / 2 - 1;
+      if (highBin <= lowBin) highBin = lowBin + 1;
+      if (highBin > size / 2) highBin = size / 2;
+      let energy = 0;
+      for (let bin = lowBin; bin < highBin; bin++) energy += power[bin];
+      energies[bar] = energy;
+    }
+    let total = 0;
+    energies.forEach(function(energy) { total += energy; });
+    return energies.map(function(energy, bar) {
+      const fromHz = edges[bar];
+      const toHz = edges[bar + 1];
+      const centre = Math.sqrt(fromHz * toHz);
+      // The bar's coarse band name (by its centre) prefixes the hover
+      // readout; the exact edges are in fromHz/toHz, so a bar sitting
+      // on a band boundary is still described honestly.
+      let label = ANALYSIS_EQ_BANDS[ANALYSIS_EQ_BANDS.length - 1].name;
+      ANALYSIS_EQ_BANDS.forEach(function(band) {
+        if (centre >= band.low && centre < band.high) label = band.name;
+      });
+      const share = total > 0 ? energy / total : 0;
+      return {
+        label: label,
+        name: label,
+        fromHz: fromHz,
+        toHz: toHz,
+        low: fromHz,
+        high: toHz,
+        energy: energy,
+        share: share,
+        percent: share * 100
+      };
+    });
+  }
+
   function emptyEqResult() {
     return {
       bands: ANALYSIS_EQ_BANDS.map(function(band) {
@@ -355,26 +460,11 @@
   // 16kHz; energy outside that range, DC included, is not counted).
   function analyseEQ(channels, sampleRate) {
     if (!channels || !channels.length || !(sampleRate > 0)) return emptyEqResult();
-    const mono = monoMixdown(channels);
-    const length = mono.length;
-    if (!length) return emptyEqResult();
-    const tables = spectrogramFftTables();
+    // Shared average-power pass (see averageSpectrumPower): the
+    // seven bands below and the spectrum bars group the same sums.
+    const power = averageSpectrumPower(channels);
+    if (!power) return emptyEqResult();
     const size = SPECTROGRAM_FFT_SIZE;
-    const hop = spectrumHop(length);
-    const power = new Float64Array(size / 2);
-    const re = new Float32Array(size);
-    const im = new Float32Array(size);
-    for (let start = 0; start < length; start += hop) {
-      for (let i = 0; i < size; i++) {
-        const index = start + i;
-        re[i] = index < length ? mono[index] * tables.window[i] : 0;
-        im[i] = 0;
-      }
-      fftInPlace(re, im, tables);
-      for (let bin = 1; bin < size / 2; bin++) {
-        power[bin] += re[bin] * re[bin] + im[bin] * im[bin];
-      }
-    }
     const energies = ANALYSIS_EQ_BANDS.map(function(band) {
       const high = Math.min(band.high, sampleRate / 2);
       let lowBin = Math.max(1, Math.floor((band.low * size) / sampleRate));
@@ -1023,6 +1113,19 @@
       const body = panel.querySelector('[data-analysis-body]');
       if (toggle && body) {
         analysisPanels[kind] = { toggle: toggle, panel: panel, body: body, enabled: false, rendered: false };
+        if (kind === 'eq') {
+          // Spectrum graph (#108): static canvas/wrapper/readout in
+          // the panel, outside [data-analysis-body] so rendering the
+          // band list into the body never clears the graph.
+          analysisPanels[kind].spectrumWrap = panel.querySelector('[data-analysis-spectrum]');
+          analysisPanels[kind].spectrumCanvas = panel.querySelector('[data-analysis-spectrum-canvas]');
+          analysisPanels[kind].spectrumReadout = panel.querySelector('[data-spectrum-readout]');
+          analysisPanels[kind].spectrumBars = null;
+          analysisPanels[kind].spectrumSelected = -1;
+          analysisPanels[kind].spectrumMaxFreq = SPECTROGRAM_MAX_FREQ;
+          analysisPanels[kind].spectrumLabelColor = '#24343c';
+          analysisPanels[kind].spectrumResizeObserver = null;
+        }
       }
     });
     const hasAnalysisPanels = Object.keys(analysisPanels).length > 0;
@@ -1315,32 +1418,224 @@
       entry.body.appendChild(analysisElement('p', 'audio-analysis__note', text));
     }
 
-    // EQ bars are plain HTML rows (band name, % of total energy, bar
-    // width), not canvas: the numbers are readable by eye and by
-    // assistive tech, with the bar itself aria-hidden decoration.
-    function renderEqAnalysis(result) {
+    // --- Spectrum analyser graph (#108) -------------------------------
+    // Canvas bars for the long-term average spectrum, on the muted
+    // spectrogram ramp (plum -> raspberry -> coral -> sand) so it
+    // reads as the same family as the spectrogram, not a rainbow EQ.
+    // WHY dB bar heights: averaged bin power spans decades between
+    // the lowest and highest bands, so linear heights would leave
+    // everything above the bass as slivers. Heights are therefore
+    // 10*log10(energy/loudest-bar-energy) over a -60dB floor --
+    // relative shape normalised to the loudest bar at full height,
+    // not an absolute SPL reading. The hover readout (and the band
+    // list below) still reports each bar's linear share of energy,
+    // so the % figures are not the dB heights.
+    const SPECTRUM_AXIS_BOTTOM = 22;
+    const SPECTRUM_AXIS_TOP = 8;
+    const SPECTRUM_AXIS_SIDE = 6;
+    const SPECTRUM_HINT = 'Hover a band for details';
+
+    function fitAnalysisCanvas(canvas) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      if (!width || !height) return null;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const pixelWidth = Math.round(width * ratio);
+      const pixelHeight = Math.round(height * ratio);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      return { ctx: ctx, width: width, height: height };
+    }
+
+    function formatSpectrumFreq(hz) {
+      if (hz >= 1000) return `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)} kHz`;
+      return `${Math.round(hz)} Hz`;
+    }
+
+    function spectrumReadoutText(bar) {
+      return `${bar.label} ${formatSpectrumFreq(bar.fromHz)} - ${formatSpectrumFreq(bar.toHz)} - ${bar.percent.toFixed(1)}% of energy`;
+    }
+
+    function spectrumPlotGeometry(entry, width, height) {
+      const plotLeft = SPECTRUM_AXIS_SIDE;
+      const plotTop = SPECTRUM_AXIS_TOP;
+      const plotWidth = Math.max(1, width - plotLeft - SPECTRUM_AXIS_SIDE);
+      const plotHeight = Math.max(1, height - plotTop - SPECTRUM_AXIS_BOTTOM);
+      return {
+        left: plotLeft,
+        top: plotTop,
+        width: plotWidth,
+        height: plotHeight,
+        right: plotLeft + plotWidth,
+        bottom: plotTop + plotHeight
+      };
+    }
+
+    function drawSpectrum(entry) {
+      if (!entry || !entry.spectrumCanvas || !entry.spectrumBars || !entry.spectrumBars.length) return;
+      const sized = fitAnalysisCanvas(entry.spectrumCanvas);
+      if (!sized) return;
+      const ctx = sized.ctx;
+      const width = sized.width;
+      const height = sized.height;
+      const bars = entry.spectrumBars;
+      const palette = spectrogramColors();
+      let maxEnergy = 0;
+      bars.forEach(function(bar) {
+        if (bar.energy > maxEnergy) maxEnergy = bar.energy;
+      });
+      const plot = spectrumPlotGeometry(entry, width, height);
+      ctx.fillStyle = SPECTROGRAM_BACKGROUND;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, plot.bottom, width, height - plot.bottom);
+      const slot = plot.width / bars.length;
+      const barWidth = Math.max(1, slot * 0.7);
+      bars.forEach(function(bar, index) {
+        let fraction = 0;
+        if (maxEnergy > 0 && bar.energy > 0) {
+          let db = 10 * Math.log10(bar.energy / maxEnergy);
+          if (db < -60) db = -60;
+          fraction = (db + 60) / 60;
+        }
+        let barHeight = fraction * plot.height;
+        if (bar.energy > 0 && barHeight < 2) barHeight = 2;
+        const x = plot.left + index * slot + (slot - barWidth) / 2;
+        const y = plot.bottom - barHeight;
+        // Palette floor at index 70 keeps even the quietest audible
+        // bar in the mauve range instead of blending into the plum
+        // background; only the loudest bar reaches the sand end.
+        ctx.fillStyle = palette[Math.min(255, Math.round(70 + fraction * 185))];
+        ctx.fillRect(x, y, barWidth, barHeight);
+        if (index === entry.spectrumSelected) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x - 1, y - 1, barWidth + 2, barHeight + 2);
+        }
+      });
+      // The 0 line: bar bottoms sit on it, so it stays a calm axis
+      // rather than another grid the bars compete with.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(plot.left, plot.bottom - 0.5);
+      ctx.lineTo(plot.right, plot.bottom - 0.5);
+      ctx.stroke();
+      const maxFreq = entry.spectrumMaxFreq || SPECTROGRAM_MAX_FREQ;
+      const logRange = Math.log(maxFreq / SPECTROGRAM_MIN_FREQ);
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = entry.spectrumLabelColor || '#24343c';
+      ctx.textBaseline = 'middle';
+      [[20, '20Hz'], [100, '100Hz'], [1000, '1kHz'], [10000, '10kHz']].forEach(function(labelEntry) {
+        const freq = labelEntry[0];
+        if (freq > maxFreq) return;
+        const x = plot.left + (Math.log(freq / SPECTROGRAM_MIN_FREQ) / logRange) * plot.width;
+        ctx.textAlign = freq === 20 ? 'left' : (freq === 10000 ? 'right' : 'center');
+        ctx.fillText(labelEntry[1], x, plot.bottom + SPECTRUM_AXIS_BOTTOM / 2);
+      });
+    }
+
+    function setSpectrumSelection(entry, index) {
+      entry.spectrumSelected = index;
+      if (entry.spectrumReadout) {
+        const bar = index >= 0 && entry.spectrumBars ? entry.spectrumBars[index] : null;
+        entry.spectrumReadout.textContent = bar ? spectrumReadoutText(bar) : SPECTRUM_HINT;
+      }
+      drawSpectrum(entry);
+    }
+
+    function spectrumBarAt(entry, clientX, clientY) {
+      if (!entry.spectrumCanvas || !entry.spectrumBars || !entry.spectrumBars.length) return -1;
+      const rect = entry.spectrumCanvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      const plot = spectrumPlotGeometry(entry, entry.spectrumCanvas.clientWidth, entry.spectrumCanvas.clientHeight);
+      if (x < plot.left || x >= plot.right || y < plot.top || y > plot.bottom) return -1;
+      const index = Math.floor((x - plot.left) / (plot.width / entry.spectrumBars.length));
+      return Math.min(Math.max(index, 0), entry.spectrumBars.length - 1);
+    }
+
+    function bindSpectrumInteraction(entry) {
+      if (entry.spectrumBound || !entry.spectrumCanvas) return;
+      entry.spectrumBound = true;
+      function selectAt(event) {
+        const index = spectrumBarAt(entry, event.clientX, event.clientY);
+        if (index !== entry.spectrumSelected) setSpectrumSelection(entry, index);
+      }
+      entry.spectrumCanvas.addEventListener('pointermove', selectAt);
+      // Pointerdown covers touch taps (pointermove alone may be
+      // swallowed once the browser takes over the gesture to scroll).
+      entry.spectrumCanvas.addEventListener('pointerdown', selectAt);
+      entry.spectrumCanvas.addEventListener('pointerleave', function() {
+        if (entry.spectrumSelected !== -1) setSpectrumSelection(entry, -1);
+      });
+      if (entry.spectrumWrap) {
+        entry.spectrumWrap.addEventListener('keydown', function(event) {
+          if (!entry.spectrumBars || !entry.spectrumBars.length) return;
+          const last = entry.spectrumBars.length - 1;
+          let next = entry.spectrumSelected;
+          if (event.key === 'ArrowRight') next = next < 0 ? 0 : Math.min(next + 1, last);
+          else if (event.key === 'ArrowLeft') next = next < 0 ? last : Math.max(next - 1, 0);
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = last;
+          else return;
+          event.preventDefault();
+          setSpectrumSelection(entry, next);
+        });
+        if (!entry.spectrumResizeObserver && 'ResizeObserver' in window) {
+          entry.spectrumResizeObserver = new window.ResizeObserver(function() {
+            drawSpectrum(entry);
+          });
+          entry.spectrumResizeObserver.observe(entry.spectrumWrap);
+        }
+      }
+    }
+
+    // The seven-band list is plain HTML rows (band name, % of total
+    // energy) under the graph: that text -- not the canvas -- is the
+    // screen-reader path, so it stays visible as a compact list and
+    // the graph is an enhancement on top of the same figures.
+    function renderEqAnalysis(result, spectrumBars) {
       const entry = analysisPanels.eq;
       if (!entry) return;
       if (result.silent) {
+        if (entry.spectrumWrap) entry.spectrumWrap.hidden = true;
+        if (entry.spectrumReadout) entry.spectrumReadout.hidden = true;
+        entry.spectrumBars = null;
         renderAnalysisMessage(entry, result.tip);
         return;
+      }
+      if (entry.spectrumWrap) entry.spectrumWrap.hidden = false;
+      if (entry.spectrumReadout) entry.spectrumReadout.hidden = false;
+      entry.spectrumBars = spectrumBars && spectrumBars.length ? spectrumBars : null;
+      entry.spectrumSelected = -1;
+      if (entry.spectrumBars) {
+        entry.spectrumMaxFreq = entry.spectrumBars[entry.spectrumBars.length - 1].toHz || SPECTROGRAM_MAX_FREQ;
+      }
+      if (entry.spectrumReadout) entry.spectrumReadout.textContent = SPECTRUM_HINT;
+      if (entry.spectrumWrap) {
+        const styles = window.getComputedStyle(entry.spectrumWrap);
+        entry.spectrumLabelColor = styles.getPropertyValue('--color-text').trim() || '#24343c';
       }
       entry.body.textContent = '';
       const list = analysisElement('ul', 'audio-analysis__list');
       result.bands.forEach(function(band) {
         const row = analysisElement('li', 'audio-analysis__row');
         row.appendChild(analysisElement('span', 'audio-analysis__band-label', `${band.name} (${band.low}-${band.high} Hz)`));
-        const bar = analysisElement('span', 'audio-analysis__bar');
-        bar.setAttribute('aria-hidden', 'true');
-        const fill = analysisElement('span', 'audio-analysis__bar-fill');
-        fill.style.width = `${Math.min(Math.max(band.percent, 0), 100)}%`;
-        bar.appendChild(fill);
-        row.appendChild(bar);
         row.appendChild(analysisElement('span', 'audio-analysis__band-value', `${band.percent.toFixed(1)}%`));
         list.appendChild(row);
       });
       entry.body.appendChild(list);
       entry.body.appendChild(analysisElement('p', 'audio-analysis__tip', result.tip));
+      if (entry.spectrumBars) {
+        bindSpectrumInteraction(entry);
+        drawSpectrum(entry);
+      }
     }
 
     function renderStereoAnalysis(result) {
@@ -1438,7 +1733,10 @@
         }
         const channels = channelsFromBuffer(decoded.buffer);
         if (kind === 'eq') {
-          renderEqAnalysis(analyseEQ(channels, decoded.buffer.sampleRate));
+          renderEqAnalysis(
+            analyseEQ(channels, decoded.buffer.sampleRate),
+            analyseSpectrumBars(channels, decoded.buffer.sampleRate)
+          );
         } else if (kind === 'stereo') {
           renderStereoAnalysis(analyseStereo(channels));
         } else {
@@ -1881,7 +2179,8 @@
   window.ModmixxPlayerAnalysis = {
     analyseEQ: analyseEQ,
     analyseStereo: analyseStereo,
-    analyseLoudness: analyseLoudness
+    analyseLoudness: analyseLoudness,
+    analyseSpectrumBars: analyseSpectrumBars
   };
 
   bindPinnedControls();
