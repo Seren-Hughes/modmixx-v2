@@ -17,21 +17,17 @@ TEST_STORAGES = {
 }
 
 # player.js binds by these hooks, so the profile list must render all
-# of them. The JS itself is not exercised here (there is no JS test
-# harness); these tests pin the contract it relies on. Playback speed
-# was removed everywhere (#78) and the spectrogram is detail-only
-# (#75), so neither renders here.
+# of them. Since #84 the profile roots are play triggers only: there
+# is no per-root <audio>, seek, volume or error element -- those live
+# on the single pinned bar in base.html (see
+# tracks/tests/test_pinned_player.py). The JS itself is not exercised
+# here (there is no JS test harness); these tests pin the contract
+# it relies on. Playback speed was removed everywhere (#78) and the
+# spectrogram is detail-only (#75), so neither renders here.
 PLAYER_HOOKS = (
     "data-audio-player",
-    "data-audio-element",
     "data-player-toggle",
-    "data-player-seek",
-    "data-player-elapsed",
-    "data-player-remaining",
-    "data-player-mute",
-    "data-player-volume",
     "data-player-announcer",
-    "data-player-error",
 )
 
 
@@ -70,31 +66,44 @@ class ProfilePlayerMarkupTests(TestCase):
             with self.subTest(hook=hook):
                 self.assertContains(response, hook)
         # The shared controller and its styles are actually loaded
+        # (from base.html since #84, on every page).
         self.assertContains(response, "js/player.js")
         self.assertContains(response, "css/player.css")
-        # One <source>, offered with the type the API reports. The old
-        # profile player offered the same file as mp3, wav and ogg.
-        self.assertContains(response, 'preload="metadata"')
-        self.assertContains(response, 'type="audio/wav"', count=1)
+        # No per-root audio element or controls: the only <audio> is
+        # the pinned element. The old profile player offered the
+        # same file as mp3, wav and ogg <source>s; the trigger now
+        # carries the single real file URL instead.
+        self.assertNotContains(response, "data-audio-element")
+        self.assertNotContains(response, "data-player-seek")
+        self.assertNotContains(response, "data-player-volume")
+        self.assertNotContains(response, "data-player-error")
         self.assertNotContains(response, 'type="audio/mpeg"')
         self.assertNotContains(response, 'type="audio/ogg"')
-        # Custom controls replace the native ones here too
         self.assertNotContains(response, "<audio controls")
         # No playback-speed control (#78) and no spectrogram (#75)
         # on the profile players.
         self.assertNotContains(response, "data-player-rate")
         self.assertNotContains(response, "data-player-spectrogram")
-        # Labels name the track, so controls are usable out of context
+        # The trigger carries slug/title/artist/src for the pinned
+        # element; labels name the track, so the trigger is usable
+        # out of context, and the pinned seek/volume are present.
+        self.assertContains(
+            response, f'data-player-slug="{self.track.slug}"'
+        )
+        self.assertRegex(
+            response.content.decode(),
+            r'data-audio-src="[^"]*profile\.wav"',
+        )
         self.assertContains(
             response,
             'aria-label="Play Profile Track by Owner"',
         )
         self.assertContains(
-            response, 'aria-label="Seek through Profile Track"'
+            response, 'aria-label="Seek through current track"'
         )
         self.assertContains(
-            response, 'aria-label="Volume for Profile Track"'
+            response, 'aria-label="Volume for current track"'
         )
         self.assertContains(
-            response, 'aria-label="Mute Profile Track"'
+            response, 'aria-label="Mute current track"'
         )
