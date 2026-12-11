@@ -20,8 +20,13 @@ TEST_STORAGES = {
 }
 
 # player.js enhances by these hooks: one toggle per analysis panel,
-# paired with its panel by aria-controls/id, in the audio-analysis
-# section below the player (#94) as siblings of the spectrogram.
+# all four (spectrogram included) in one toggle row above the
+# panels (#107), each paired with its panel by aria-controls/id and
+# aria-expanded, in the audio-analysis section below the player
+# (#94). The EQ panel carries its spectrum canvas (#108), the
+# stereo panel its vectorscope canvas (#109) and the loudness panel
+# its meter track (role="meter", #109), all as static skeletons
+# player.js fills from the decoded audio.
 # Like the spectrogram (#75) the tools are a detailed analysis
 # view, so only the track detail page renders them; feed cards and
 # profile players render none of it, and player.js no-ops when the
@@ -37,6 +42,11 @@ ANALYSIS_HOOKS = (
     "data-player-analysis",
     "data-audio-analysis-panel",
     "data-analysis-body",
+    "audio-analysis__toggles",
+    "data-analysis-spectrum-canvas",
+    "data-analysis-stereo-canvas",
+    "data-loudness-meter-track",
+    "data-spectrum-readout",
 )
 
 
@@ -115,10 +125,75 @@ class AnalysisToolsMarkupTests(TestCase):
             response,
             "Streaming loudness (LUFS) is measured differently",
         )
+        # One toggle row (#107): all four toggles sit inside the
+        # .audio-analysis__toggles container, in spectrogram/EQ/
+        # stereo/loudness order and before every panel, and every
+        # toggle uses aria-expanded (the spectrogram toggle is
+        # normalised from aria-pressed to match the others).
+        toggles_index = html.index("audio-analysis__toggles")
+        toggle_indexes = [
+            html.index("data-player-spectrogram-toggle"),
+            html.index('data-player-analysis-toggle="eq"'),
+            html.index('data-player-analysis-toggle="stereo"'),
+            html.index('data-player-analysis-toggle="loudness"'),
+        ]
+        for toggle_index in toggle_indexes:
+            with self.subTest(toggle_index=toggle_index):
+                self.assertGreater(toggle_index, toggles_index)
+        self.assertEqual(toggle_indexes, sorted(toggle_indexes))
+        first_panel_index = html.index(
+            'data-audio-analysis-panel="spectrogram"'
+        )
+        self.assertLess(toggle_indexes[-1], first_panel_index)
+        # (Checked within the spectrogram <button> tag itself: other
+        # aria-pressed attributes elsewhere on the page are not it.)
+        spectrogram_tag_start = html.index(
+            "data-player-spectrogram-toggle"
+        )
+        spectrogram_tag = html[
+            spectrogram_tag_start: html.index(
+                ">", spectrogram_tag_start
+            )
+        ]
+        self.assertIn('aria-expanded="false"', spectrogram_tag)
+        self.assertNotIn("aria-pressed", spectrogram_tag)
+        # The spectrogram panel itself also starts hidden.
+        self.assertIsNotNone(
+            re.search(
+                rf'id="spectrogram-{re.escape(self.track.slug)}"'
+                rf"[^>]*\bhidden\b",
+                html,
+            )
+        )
+        # Visualiser skeletons (#108/#109): the spectrum and stereo
+        # canvases live inside their own panels, and the loudness
+        # panel carries the meter track with role="meter" and its
+        # -48..0 range, all static markup player.js fills in.
+        self.assertLess(
+            html.index('data-audio-analysis-panel="eq"'),
+            html.index("data-analysis-spectrum-canvas"),
+        )
+        self.assertLess(
+            html.index("data-analysis-spectrum-canvas"),
+            html.index('data-audio-analysis-panel="stereo"'),
+        )
+        self.assertLess(
+            html.index('data-audio-analysis-panel="stereo"'),
+            html.index("data-analysis-stereo-canvas"),
+        )
+        self.assertLess(
+            html.index("data-analysis-stereo-canvas"),
+            html.index('data-audio-analysis-panel="loudness"'),
+        )
+        self.assertContains(response, 'role="meter"')
+        self.assertContains(response, 'aria-valuemin="-48"')
+        self.assertContains(response, 'aria-valuemax="0"')
+        self.assertContains(
+            response, "Hover a band for details"
+        )
         # Below the player (#94, #76): the analysis section and the
         # toggles/panels inside it render after the player in source
-        # order, as siblings of the spectrogram, so the trigger row
-        # stays compact. data-player-toggle is the detail page's
+        # order, so the trigger row stays compact. data-player-toggle is the detail page's
         # play trigger (see test_spectrogram_markup.py).
         self.assertContains(response, "data-audio-analysis")
         controls_index = html.index("data-player-toggle")
@@ -138,6 +213,7 @@ class AnalysisToolsMarkupTests(TestCase):
             with self.subTest(hook=hook):
                 self.assertNotContains(response, hook)
         self.assertNotContains(response, "data-audio-analysis")
+        self.assertNotContains(response, 'role="meter"')
         self.assertNotContains(
             response, f'id="analysis-eq-{self.track.slug}"'
         )
