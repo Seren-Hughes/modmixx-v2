@@ -10,6 +10,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from messaging.models import Block
 from tracks.models import Like, Track
 
 from .forms import CustomUserCreationForm, ProfileForm
@@ -227,11 +228,21 @@ def profile(request, username):
         if request.user.is_authenticated
         else False
     )
+    # Whether this viewer has blocked the profile owner, so the
+    # profile can offer Unblock instead of Block (see messaging).
+    is_blocking = (
+        Block.objects.filter(
+            blocker=request.user, blocked=profile.user
+        ).exists()
+        if request.user.is_authenticated
+        else False
+    )
 
     context = {
         "profile": profile,
         "is_owner": request.user == profile.user,
         "is_following": is_following,
+        "is_blocking": is_blocking,
         "followers_count": profile.user.followers.count(),
         "following_count": profile.user.following.count(),
         "user_tracks": page_obj,

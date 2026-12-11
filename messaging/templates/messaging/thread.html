@@ -23,7 +23,31 @@
             <h2 class="h5 mb-0 ms-2">
                 {{ other_user.profile.display_name|default:other_user.profile.username|default:other_user.email }}
             </h2>
+            {% if other_user.profile.username %}
+                {% if viewer_has_blocked_other %}
+                    <form method="post" action="{% url 'messaging:unblock_user' other_user.profile.username %}" class="ms-2">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Unblock</button>
+                    </form>
+                {% else %}
+                    <form method="post" action="{% url 'messaging:block_user' other_user.profile.username %}" class="ms-2">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Block</button>
+                    </form>
+                {% endif %}
+            {% endif %}
         </div>
+        {% if viewer_has_blocked_other %}
+            <p class="alert alert-warning">You blocked this user. Unblock them to see this conversation again.</p>
+        {% elif other_has_blocked_viewer %}
+            <p class="alert alert-warning">You cannot message this user while a block is in place.</p>
+        {% endif %}
+        {# A blocked send re-renders here with a form error; the send form below is hidden while blocked, so show the reason here instead. #}
+        {% if viewer_has_blocked_other or other_has_blocked_viewer %}
+            {% if form.body.errors %}
+                <div class="text-danger small mb-2">{{ form.body.errors }}</div>
+            {% endif %}
+        {% endif %}
         {% if thread_messages %}
             <div class="messaging-thread">
                 {% for message in thread_messages %}
@@ -34,6 +58,23 @@
                                 {{ message.created_at|timesince }} ago
                                 {% if message.sender == user and message.read_at %} &middot; Read{% endif %}
                             </small>
+                            {% if message.sender != user %}
+                                {# Reports land in the admin moderation queue; nothing about them is shown publicly. The details disclosure keeps the form hidden until Report is pressed and still works without JS. #}
+                                <details class="mt-1">
+                                    <summary class="btn btn-outline-danger btn-sm" style="list-style: none">
+                                        <i class="fa fa-flag me-1"></i> Report
+                                    </summary>
+                                    <form method="post" action="{% url 'messaging:report_message' conversation.pk message.pk %}" class="report-form mt-2">
+                                        {% csrf_token %}
+                                        <div class="mb-2">
+                                            <label class="visually-hidden" for="report-reason-{{ message.pk }}">Reason for reporting this message (optional)</label>
+                                            <textarea class="form-control" id="report-reason-{{ message.pk }}" name="reason" rows="2" maxlength="500" placeholder="Why are you reporting this message? (optional)"></textarea>
+                                        </div>
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Submit report</button>
+                                        <p class="form-text">Your report goes to the moderation team and is not shown publicly.</p>
+                                    </form>
+                                </details>
+                            {% endif %}
                         </div>
                     </div>
                 {% endfor %}
@@ -41,16 +82,18 @@
         {% else %}
             <p class="text-muted">No messages yet. Say hello.</p>
         {% endif %}
-        <form method="post" class="messaging-send-form">
-            {% csrf_token %}
-            <label class="visually-hidden" for="{{ form.body.id_for_label }}">Message</label>
-            <div class="flex-grow-1">
-                {{ form.body }}
-                {% if form.body.errors %}
-                    <div class="text-danger small mt-1">{{ form.body.errors }}</div>
-                {% endif %}
-            </div>
-            <button type="submit" class="btn btn-primary">Send</button>
-        </form>
+        {% if not viewer_has_blocked_other and not other_has_blocked_viewer %}
+            <form method="post" class="messaging-send-form">
+                {% csrf_token %}
+                <label class="visually-hidden" for="{{ form.body.id_for_label }}">Message</label>
+                <div class="flex-grow-1">
+                    {{ form.body }}
+                    {% if form.body.errors %}
+                        <div class="text-danger small mt-1">{{ form.body.errors }}</div>
+                    {% endif %}
+                </div>
+                <button type="submit" class="btn btn-primary">Send</button>
+            </form>
+        {% endif %}
     </div>
 {% endblock %}
