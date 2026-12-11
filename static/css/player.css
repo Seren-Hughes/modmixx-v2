@@ -192,15 +192,15 @@
 /* Spectrogram strip (track detail only, #75), drawn by player.js
    statically from the decoded audio for the whole track (#74).
    Hidden until its toggle is pressed; the dark background matches
-   the low end of its colour map, so a still-decoding spectrogram
-   reads as an empty strip rather than a flash of unpainted canvas.
-   Tall enough to
+   the muted low end of its colour map (#94, see spectrogramColors
+   in player.js), so a still-decoding spectrogram reads as an empty
+   strip rather than a flash of unpainted canvas. Tall enough to
    read the frequency axis (#90): the canvas paints its own axis
    labels in insets inside this box (see player.js). */
 .audio-player__spectrogram {
     height: 240px;
     margin-top: var(--spacing-xs);
-    background: #0b0618;
+    background: #211b24;
     border-radius: var(--border-radius-md);
     /* Clip the canvas (and its pale axis strips, #90) to the rounded
        box instead of letting square canvas corners poke out. */
