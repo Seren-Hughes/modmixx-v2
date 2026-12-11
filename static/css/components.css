@@ -173,6 +173,7 @@
 
 /* Google sign in/up button */
 .google-btn {
+    font: inherit;
     background: var(--color-text);
     color: #fff;
     border: 1px solid var(--color-text);

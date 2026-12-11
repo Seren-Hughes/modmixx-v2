@@ -2,6 +2,7 @@
 {% block title %}Sign Up | modmixx{% endblock %}
 {% block meta_description %}Sign up to modmixx - Join our music community and start sharing your music today!{% endblock %}
 {% load crispy_forms_tags %}
+{% load socialaccount %}
 
 {% block content %}
 <!-- Main signup form container -->
@@ -18,9 +19,11 @@
     <!-- Social signup option -->
     <div class="auth-social">
         <p class="auth-social-text">Or</p>
-        <a href="/google/login/" class="google-btn">
-            Sign up with Google
-        </a>
+        <!-- POST straight to Google: skips the intermediate confirmation page -->
+        <form method="post" action="{% provider_login_url 'google' %}">
+            {% csrf_token %}
+            <button type="submit" class="google-btn">Sign up with Google</button>
+        </form>
     </div>
 
     <!-- Link to login page if user already has an account -->
