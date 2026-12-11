@@ -128,41 +128,63 @@
   let spectrogramPalette = null;
   let fftTables = null; // bit-reversal, twiddles and Hann window, built once
 
-  // 256-entry muted palette (#94, replacing the saturated brand ramp
-  // from #90): silence and low energy stay in deep plum-charcoal
-  // (#211B24, the canvas background -- near the --color-text family so
-  // quiet areas recede instead of carrying colour), then muted mauve
-  // #7A3E54 -> dusty raspberry #A64D54 -> softened coral #CC7858 ->
-  // warm sand #E0BA78 as energy rises. The pink identity is kept but
-  // desaturated and darkened, and only peaks reach the warm sand end,
-  // so a 240px graph no longer reads garish. A sixth stop stretches
-  // the dark end over more of the range for the same reason. Built
-  // once and shared by every player: indices are the 0..255 magnitude
-  // steps computeSpectrogramColumns() produces, so a lookup table is
-  // cheaper than interpolating a gradient per cell.
-  function spectrogramColors() {
-    if (spectrogramPalette) return spectrogramPalette;
-    const stops = [
-      [33, 27, 36],
-      [74, 44, 62],
-      [122, 62, 84],
-      [166, 77, 84],
-      [204, 120, 88],
-      [224, 186, 120]
+  // ONE muted brand ramp shared by every analysis visualiser
+  // (#117, the spectrogram's #94 palette generalised): silence and
+  // low energy stay in deep plum-charcoal (#211B24, the canvas
+  // background -- near the --color-text family so quiet areas recede
+  // instead of carrying colour), then muted mauve #7A3E54 -> dusty
+  // raspberry #A64D54 -> softened coral #CC7858 -> warm sand #E0BA78
+  // as energy rises. WHY desaturated/darkened: the stops derive from
+  // the brand pink/orange/purple but pulled down so large coloured
+  // areas recede and only peaks/high energy carry the brighter coral
+  // or sand -- full-strength brand colour over a 240px graph read
+  // garish. Axis strips/labels stay charcoal on pale (#90) so text
+  // never fights the ramp. The six stops stretch the dark end over
+  // more of the range for the same reason. brandPalette() builds the
+  // 256-entry lookup once (indices are the 0..255 magnitude steps
+  // computeSpectrogramColumns() produces, cheaper than interpolating
+  // per cell); brandColor(fraction, alpha) interpolates the same
+  // stops for the graphs that colour by a continuous value (EQ bar
+  // heights via the lookup, stereo points and the loudness timeline
+  // via brandColor). Waveform colours are deliberately not on this
+  // ramp: the hot-pink played portion is owner-approved (#89).
+  const ANALYSIS_BRAND_STOPS = [
+    [33, 27, 36],
+    [74, 44, 62],
+    [122, 62, 84],
+    [166, 77, 84],
+    [204, 120, 88],
+    [224, 186, 120]
+  ];
+
+  function interpolateBrandStop(fraction) {
+    const clamped = Math.min(Math.max(fraction, 0), 1);
+    const scaled = clamped * (ANALYSIS_BRAND_STOPS.length - 1);
+    const index = Math.min(Math.floor(scaled), ANALYSIS_BRAND_STOPS.length - 2);
+    const part = scaled - index;
+    const from = ANALYSIS_BRAND_STOPS[index];
+    const to = ANALYSIS_BRAND_STOPS[index + 1];
+    return [
+      Math.round(from[0] + (to[0] - from[0]) * part),
+      Math.round(from[1] + (to[1] - from[1]) * part),
+      Math.round(from[2] + (to[2] - from[2]) * part)
     ];
+  }
+
+  function brandPalette() {
+    if (spectrogramPalette) return spectrogramPalette;
     spectrogramPalette = [];
     for (let i = 0; i < 256; i++) {
-      const scaled = (i / 255) * (stops.length - 1);
-      const index = Math.min(Math.floor(scaled), stops.length - 2);
-      const fraction = scaled - index;
-      const from = stops[index];
-      const to = stops[index + 1];
-      const r = Math.round(from[0] + (to[0] - from[0]) * fraction);
-      const g = Math.round(from[1] + (to[1] - from[1]) * fraction);
-      const b = Math.round(from[2] + (to[2] - from[2]) * fraction);
-      spectrogramPalette.push(`rgb(${r},${g},${b})`);
+      const rgb = interpolateBrandStop(i / 255);
+      spectrogramPalette.push(`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`);
     }
     return spectrogramPalette;
+  }
+
+  function brandColor(fraction, alpha) {
+    const rgb = interpolateBrandStop(window.Number.isFinite(fraction) ? fraction : 0);
+    if (alpha === undefined) return `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    return `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
   }
 
   function formatTime(seconds) {
@@ -1354,7 +1376,7 @@
       image.height = SPECTROGRAM_BANDS;
       const ctx = image.getContext('2d');
       if (!ctx) return null;
-      const palette = spectrogramColors();
+      const palette = brandPalette();
       for (let column = 0; column < columns.columnCount; column++) {
         for (let band = 0; band < SPECTROGRAM_BANDS; band++) {
           const y = SPECTROGRAM_BANDS - 1 - band;
@@ -1565,7 +1587,7 @@
       const width = sized.width;
       const height = sized.height;
       const bars = entry.spectrumBars;
-      const palette = spectrogramColors();
+      const palette = brandPalette();
       let maxEnergy = 0;
       bars.forEach(function(bar) {
         if (bar.energy > maxEnergy) maxEnergy = bar.energy;
@@ -1723,7 +1745,8 @@
     // stereoSnapshotPoints() plotted as x=(L-R), y=(L+R) -- centre
     // is silence, the vertical line is mono, horizontal spread is
     // width, and the diagonals are one channel falling silent.
-    // Points are drawn at low alpha in muted raspberry so repeated
+    // Points use the shared brand ramp's mid-stop at low alpha
+    // (#117) on a white plot with a faint charcoal grid, so repeated
     // samples build up density where the track spends its time,
     // which is what makes the average image readable at a glance.
     // Scaling is relative to the loudest sampled point (the plot
@@ -1738,24 +1761,24 @@
       const height = sized.height;
       const cx = width / 2;
       const cy = height / 2;
-      ctx.fillStyle = SPECTROGRAM_BACKGROUND;
+      ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, width, height);
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.strokeStyle = 'rgba(36, 52, 60, 0.16)';
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(width, height);
       ctx.moveTo(width, 0);
       ctx.lineTo(0, height);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.strokeStyle = 'rgba(36, 52, 60, 0.32)';
       ctx.beginPath();
       ctx.moveTo(cx, 0);
       ctx.lineTo(cx, height);
       ctx.moveTo(0, cy);
       ctx.lineTo(width, cy);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.strokeStyle = 'rgba(36, 52, 60, 0.22)';
       ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
       let maxAbs = 0;
       entry.stereoPoints.forEach(function(point) {
@@ -1764,13 +1787,16 @@
       });
       if (maxAbs > 0) {
         const scale = (Math.min(width, height) / 2 - 16) / maxAbs;
-        ctx.fillStyle = 'rgba(166, 77, 84, 0.16)';
+        // Shared-ramp mid-stop (fraction 0.5) at low alpha: overlaps
+        // darken towards the raspberry end, which is the density
+        // reading, without any per-point colour work.
+        ctx.fillStyle = brandColor(0.5, 0.16);
         entry.stereoPoints.forEach(function(point) {
           ctx.fillRect(cx + point.x * scale - 1, cy - point.y * scale - 1, 2, 2);
         });
       }
       ctx.font = '11px system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.fillStyle = 'rgba(36, 52, 60, 0.8)';
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       ctx.fillText('Mono', cx, 11);

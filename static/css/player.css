@@ -217,11 +217,11 @@
 /* Spectrogram strip (track detail only, #75), drawn by player.js
    statically from the decoded audio for the whole track (#74).
    Hidden until its toggle is pressed; the dark background matches
-   the muted low end of its colour map (#94, see spectrogramColors
-   in player.js), so a still-decoding spectrogram reads as an empty
-   strip rather than a flash of unpainted canvas. Tall enough to
-   read the frequency axis (#90): the canvas paints its own axis
-   labels in insets inside this box (see player.js). */
+   the muted low end of the shared brand ramp (#94/#117, see
+   brandPalette in player.js), so a still-decoding spectrogram
+   reads as an empty strip rather than a flash of unpainted canvas.
+   Tall enough to read the frequency axis (#90): the canvas paints
+   its own axis labels in insets inside this box (see player.js). */
 .audio-player__spectrogram {
     height: 240px;
     margin-top: var(--spacing-xs);
@@ -288,14 +288,16 @@
     display: block;
     width: min(100%, 280px);
     aspect-ratio: 1 / 1;
-    background: #211b24;
+    background: #fff;
+    border: 1px solid #dee2e6;
     border-radius: var(--border-radius-md);
 }
 
-/* Analysis panels (#76): the seven-band EQ list, stereo balance bar
-   and loudness metrics, rendered by player.js as plain HTML inside
-   hidden-until-toggled panels in the below-player section. The
-   balance bar is decoration (aria-hidden there); the band names,
+/* Analysis panels (#76): the stereo balance bar and loudness
+   metrics, rendered by player.js as plain HTML inside
+   hidden-until-toggled panels in the below-player section (the EQ
+   band figures live in the spectrum tooltip instead, #115). The
+   balance bar is decoration (aria-hidden there); the width word,
    percentages and levels are text, so the readouts work without
    canvas. */
 .audio-analysis__content {
@@ -342,16 +344,20 @@
     margin-bottom: var(--spacing-xs);
 }
 
+/* Balance halves use the shared ramp's raspberry/coral stops
+   (#117, matching ANALYSIS_BRAND_STOPS in player.js) rather than
+   full-strength brand pink/orange, so the panel stays in the same
+   muted family as the graphs around it. */
 .audio-analysis__balance-left {
     display: block;
     height: 100%;
-    background: var(--color-primary-pink);
+    background: #a64d54;
 }
 
 .audio-analysis__balance-right {
     display: block;
     height: 100%;
-    background: var(--color-primary-orange);
+    background: #cc7858;
 }
 
 .audio-analysis__metrics {
@@ -390,7 +396,7 @@
     bottom: 0;
     left: 0;
     width: 0;
-    background: linear-gradient(90deg, var(--color-primary-orange), var(--color-primary-pink));
+    background: linear-gradient(90deg, #7a3e54, #a64d54 55%, #cc7858);
 }
 
 .audio-analysis__meter-headroom {
