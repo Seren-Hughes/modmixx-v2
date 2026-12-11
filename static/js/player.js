@@ -1254,7 +1254,9 @@
 
     function setSpectrogramToggle(on) {
       if (!spectrogramToggle) return;
-      spectrogramToggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+      // aria-expanded, like the other analysis toggles (#107): the
+      // spectrogram collapses/expands a panel, it is not a press toggle.
+      spectrogramToggle.setAttribute('aria-expanded', on ? 'true' : 'false');
       spectrogramToggle.setAttribute('aria-label', `${on ? 'Hide' : 'Show'} spectrogram for ${title}`);
     }
 
